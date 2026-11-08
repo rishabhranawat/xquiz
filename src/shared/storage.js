@@ -56,8 +56,8 @@ export async function saveSettings(raw) {
 }
 
 /**
- * Safari maps storage.sync onto storage.local, so a change to a synced key may
- * be reported under either area. Synced and local key names never overlap.
+ * Synced and local key names never overlap, so a change under either area may
+ * be a settings change.
  * @param {string} area
  */
 export const isSettingsArea = (area) => area === 'sync' || area === 'local';

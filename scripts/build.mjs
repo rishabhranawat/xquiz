@@ -3,24 +3,17 @@
 //
 //   node scripts/build.mjs           one-off production build
 //   node scripts/build.mjs --watch   rebuild on change, with debug logging enabled
-//   node scripts/build.mjs --target=safari   Safari Web Extension -> dist-safari/
 //
 // Set XQUIZ_DEBUG=1 to enable debug logging in a one-off build.
 
-import { access, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { referencedFiles, toSafariManifest } from './manifest.mjs';
+import { referencedFiles } from './manifest.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const targetArg = process.argv.find((arg) => arg.startsWith('--target='));
-const target = targetArg ? targetArg.slice('--target='.length) : 'chrome';
-if (!['chrome', 'safari'].includes(target)) {
-  throw new Error(`Unknown --target=${target} (expected chrome or safari)`);
-}
-const isSafari = target === 'safari';
-const dist = path.join(root, isSafari ? 'dist-safari' : 'dist');
+const dist = path.join(root, 'dist');
 const watch = process.argv.includes('--watch');
 const debug = watch || process.env.XQUIZ_DEBUG === '1';
 
@@ -30,7 +23,6 @@ const STATIC_FILES = [
   ['icons', 'icons'],
   ['src/sidepanel/index.html', 'sidepanel/index.html'],
   ['src/sidepanel/styles.css', 'sidepanel/styles.css'],
-  ['src/sidepanel/popup.css', 'sidepanel/popup.css'],
   ['src/digest/index.html', 'digest/index.html'],
   ['src/digest/digest.css', 'digest/digest.css'],
 ];
@@ -42,8 +34,7 @@ const STATIC_FILES = [
  */
 const BUNDLES = [
   {
-    // Safari loads background.scripts as a classic script, so bundle it as an IIFE there.
-    format: isSafari ? 'iife' : 'esm',
+    format: 'esm',
     entryPoints: { 'background/service-worker': 'src/background/service-worker.js' },
   },
   {
@@ -62,13 +53,6 @@ async function copyStaticFiles() {
     await mkdir(path.dirname(destination), { recursive: true });
     await cp(path.join(root, from), destination, { recursive: true });
   }
-  if (isSafari) {
-    const base = JSON.parse(await readFile(path.join(root, 'src/manifest.json'), 'utf8'));
-    await writeFile(
-      path.join(dist, 'manifest.json'),
-      `${JSON.stringify(toSafariManifest(base), null, 2)}\n`
-    );
-  }
 }
 
 /** @param {{format: 'esm' | 'iife', entryPoints: Record<string, string>}} bundle */
@@ -79,7 +63,7 @@ function bundleOptions({ format, entryPoints }) {
     outdir: dist,
     bundle: true,
     format,
-    target: isSafari ? 'safari16' : 'chrome110',
+    target: 'chrome110',
     sourcemap: debug ? 'inline' : false,
     define: { __XQUIZ_DEBUG__: String(debug) },
     logLevel: 'info',

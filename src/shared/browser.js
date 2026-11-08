@@ -2,15 +2,12 @@
  * Platform shim: one place that decides which WebExtension namespace to use
  * and which optional APIs exist in the current browser.
  *
- * - Chrome exposes `chrome.*`; Safari (and Firefox) expose `browser.*` and in
- *   Safari `chrome.*` is an alias. Preferring `browser` when present is safe
- *   everywhere because it is promise based.
+ * - Chrome exposes `chrome.*`. Preferring `browser` when present is harmless
+ *   (it is promise based) and keeps the unit-test fakes simple.
  * - Resolution is lazy (on every property access) so importing this module
  *   never touches the extension APIs and unit tests can install fakes later.
- * - Optional APIs are feature-detected, never sniffed by user agent:
- *   `sidePanel` (Chrome only), `notifications` (not in Safari), `alarms`
- *   (Safari: supported but non-persistent workers may miss them, so callers
- *   must keep a foreground catch-up path).
+ * - Optional APIs are feature-detected, never sniffed by user agent, so the
+ *   background modules still load in unit tests that install partial fakes.
  */
 
 /** The active extension API namespace, or undefined outside an extension. */
@@ -30,24 +27,11 @@ export const ext = new Proxy(/** @type {any} */ ({}), {
 
 const has = (name, method) => typeof getApi()?.[name]?.[method] === 'function';
 
-/** Chrome's side panel; absent in Safari. */
+/** Chrome's side panel. */
 export const hasSidePanel = () => has('sidePanel', 'open') && has('sidePanel', 'setOptions');
 
-/** Desktop notifications; absent in Safari web extensions. */
+/** Desktop notifications. */
 export const hasNotifications = () => has('notifications', 'create');
 
-/** chrome.alarms; present in Safari but not guaranteed to wake the worker. */
+/** chrome.alarms. */
 export const hasAlarms = () => has('alarms', 'create') && has('alarms', 'get');
-
-/**
- * True when the primary input cannot hover (phones, tablets).
- * @param {typeof globalThis} [scope]
- */
-export function isTouchPrimary(scope = globalThis) {
-  try {
-    if (scope.matchMedia?.('(hover: none)').matches) return true;
-    return Boolean(scope.matchMedia?.('(pointer: coarse)').matches);
-  } catch {
-    return false;
-  }
-}

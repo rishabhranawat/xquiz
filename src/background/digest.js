@@ -99,7 +99,7 @@ async function runGeneration(day, { force = false, notify = false }) {
 }
 
 async function notifyDigestReady(digest) {
-  if (!hasNotifications()) return; // Safari: the digest is surfaced when the popup opens
+  if (!hasNotifications()) return;
   try {
     await ext.notifications.create(`${DIGEST_NOTIFICATION_PREFIX}${digest.day}`, {
       type: 'basic',
@@ -222,9 +222,8 @@ export const messageHandlers = {
   },
 
   /**
-   * Foreground catch-up: popup and content script ask for this when they
-   * load, so a digest that is due gets built even if no alarm or notification
-   * could wake the worker (Safari).
+   * Foreground catch-up: the content script asks for this when X loads, so a
+   * digest that is due gets built even if the alarm was missed (browser closed).
    */
   [MESSAGE_TYPES.RECONCILE_DIGEST]: async () => {
     await reconcileDigest();

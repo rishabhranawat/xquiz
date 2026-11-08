@@ -5,18 +5,15 @@
  */
 
 import { MESSAGE_TYPES } from '../shared/constants.js';
-import { isTouchPrimary } from '../shared/browser.js';
 import { isExtensionValid, sendMessage } from '../shared/messaging.js';
 
 const GESTURE_EVENTS = ['pointerdown', 'keydown'];
 
 /**
  * @param {{supported?: boolean}} [options] `supported: false` makes every method
- *   a no-op. By default touch-first devices (no side panel in iOS Safari) are
- *   unsupported, and the first background reply of `unsupported` turns it off
- *   for good (Safari desktop has no side panel either).
+ *   a no-op. The first background reply of `unsupported` also turns it off for good.
  */
-export function createAutoOpen({ supported = !isTouchPrimary() } = {}) {
+export function createAutoOpen({ supported = true } = {}) {
   let enabled = supported;
   let listening = false;
   let requestInFlight = false;

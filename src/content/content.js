@@ -172,7 +172,7 @@ async function init() {
   distraction.apply(settings);
   onSyncedSettingsChanged(applySettings);
   readingTracker.configure(settings);
-  // Where alarms/notifications are missing or unreliable (Safari), this is what builds a due digest.
+  // Builds a due digest if the alarm was missed (e.g. the browser was closed at delivery time).
   if (settings.digestEnabled) sendMessage(MESSAGE_TYPES.RECONCILE_DIGEST);
 
   createStatusIndicator(settings.tweetsPerQuiz);

@@ -42,7 +42,7 @@ async function updateSidePanel(tabId) {
 
 /**
  * Registers tab/action listeners. Call synchronously at service worker start.
- * A no-op where there is no side panel (Safari): the toolbar popup is the UI.
+ * A no-op where the side panel API is missing.
  */
 export function registerSidePanel() {
   if (!hasSidePanel()) return;

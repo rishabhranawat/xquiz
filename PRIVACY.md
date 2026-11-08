@@ -2,7 +2,7 @@
 
 _Last updated: 2026-10-04_
 
-XQuiz is a browser extension (Chrome, Safari) that quizzes you on posts you read on x.com / twitter.com. It has no servers and no accounts, and the developer receives no data from you.
+XQuiz is a browser extension (Chrome) that quizzes you on posts you read on x.com / twitter.com. It has no servers and no accounts, and the developer receives no data from you.
 
 ## What XQuiz processes
 
@@ -12,7 +12,7 @@ XQuiz is a browser extension (Chrome, Safari) that quizzes you on posts you read
 
 ## Where it is stored
 
-All of the above is stored **on your device** in the browser's extension storage (`storage.local` / `storage.sync`). Your Gemini API key is kept in local storage only. In Chrome, non-secret preference settings may sync through your Google account's Chrome sync; in Safari they stay on the device. You can delete reading data and digests in Settings ("Clear reading data"), reset stats, clear history, or remove everything by uninstalling the extension.
+All of the above is stored **on your device** in the browser's extension storage (`storage.local` / `storage.sync`). Your Gemini API key is kept in local storage only. Non-secret preference settings may sync through your Google account's Chrome sync. You can delete reading data and digests in Settings ("Clear reading data"), reset stats, clear history, or remove everything by uninstalling the extension.
 
 ## What is sent off your device
 
@@ -27,7 +27,7 @@ XQuiz does not use analytics, advertising, tracking or crash-reporting services,
 
 ## Permissions
 
-See the store listing for why each permission is needed: `storage` (save results and settings), `alarms` (schedule the daily digest), `sidePanel` (Chrome UI), `notifications` (Chrome: tell you the digest is ready), and host access to x.com / twitter.com (read visible posts, hide video/image-only posts in Distraction mode).
+See the store listing for why each permission is needed: `storage` (save results and settings), `alarms` (schedule the daily digest), `sidePanel` (the quiz UI), `notifications` (tell you the digest is ready), and host access to x.com / twitter.com (read visible posts, hide video/image-only posts in Distraction mode).
 
 ## Children
 

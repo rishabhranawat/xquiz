@@ -353,21 +353,11 @@ select:focus-visible,
   }
 }
 
-/* Phones and the Safari popup: safe areas, 44px targets, 16px controls (no iOS zoom). */
+/* Small screens: safe areas, 44px targets, 16px controls. */
 .page {
   padding-left: max(20px, env(safe-area-inset-left));
   padding-right: max(20px, env(safe-area-inset-right));
   padding-bottom: max(64px, env(safe-area-inset-bottom));
-}
-
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-bottom: 8px;
-  color: var(--accent-text);
-  font-size: 15px;
-  text-decoration: none;
 }
 
 @media (hover: none), (max-width: 520px) {
