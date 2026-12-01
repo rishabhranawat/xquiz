@@ -1,39 +1,73 @@
 // Exercises the service worker modules against an in-memory fake of the
-// chrome.* APIs: persistence across "worker restarts" and message routing.
+// chrome.* APIs and on-device AI: persistence across "worker restarts",
+// message routing, quiz generation and Quiz mode toggling.
 
 import assert from 'node:assert/strict';
-import { beforeEach, test } from 'node:test';
+import { afterEach, beforeEach, test } from 'node:test';
 import { dateKey } from '../src/shared/daily-log.js';
 
 let storage;
+let syncStorage;
 let messageListener;
+let broadcasts;
 
 function installFakeChrome() {
   storage = {};
+  syncStorage = {};
   messageListener = null;
+  broadcasts = [];
+  const read = (store) => async (keys) => {
+    const list = Array.isArray(keys) ? keys : [keys];
+    return Object.fromEntries(list.filter((k) => k in store).map((k) => [k, store[k]]));
+  };
   globalThis.chrome = {
     runtime: {
       id: 'self',
       onMessage: { addListener: (fn) => (messageListener = fn) },
-      sendMessage: async () => undefined,
+      sendMessage: async (msg) => {
+        broadcasts.push(msg);
+        return undefined;
+      },
     },
     storage: {
       local: {
-        get: async (keys) => {
-          const list = Array.isArray(keys) ? keys : [keys];
-          return Object.fromEntries(list.filter((k) => k in storage).map((k) => [k, storage[k]]));
-        },
+        get: read(storage),
         set: async (items) => Object.assign(storage, structuredClone(items)),
+        remove: async (keys) => [].concat(keys).forEach((k) => delete storage[k]),
       },
-      sync: { get: async () => ({}), set: async () => {} },
+      sync: {
+        get: read(syncStorage),
+        set: async (items) => Object.assign(syncStorage, structuredClone(items)),
+        remove: async (keys) => [].concat(keys).forEach((k) => delete syncStorage[k]),
+      },
     },
   };
+}
+
+function mockChromeAi(responseText, { availability = 'available' } = {}) {
+  const calls = [];
+  globalThis.LanguageModel = {
+    availability: async () => availability,
+    create: async (createOptions) => ({
+      prompt: async (prompt, promptOptions) => {
+        calls.push({ createOptions, prompt, promptOptions });
+        return typeof responseText === 'function' ? responseText(prompt) : responseText;
+      },
+      destroy: () => {},
+    }),
+  };
+  return calls;
 }
 
 /** Fresh module instances simulate a restarted service worker. */
 const load = (path) => import(`${path}?restart=${Math.random()}`);
 
 beforeEach(installFakeChrome);
+afterEach(() => {
+  delete globalThis.LanguageModel;
+  delete globalThis.browser;
+  delete globalThis.fetch;
+});
 
 test('quiz queue survives a service worker restart', async () => {
   const first = await load('../src/background/quiz-queue.js');
@@ -98,52 +132,131 @@ test('message router always responds, including unknown types and failures', asy
 
   assert.deepEqual(await call({ type: 'PING' }), { pong: true });
   assert.deepEqual(await call({ type: 'VOID' }), {});
-  assert.deepEqual(await call({ type: 'BOOM' }), { error: 'boom' });
+  assert.deepEqual(await call({ type: 'BOOM' }), { error: 'INTERNAL_ERROR' });
   assert.deepEqual(await call({ type: 'NOPE' }), { error: 'UNKNOWN_MESSAGE' });
   assert.deepEqual(await call({ type: 'toString' }), { error: 'UNKNOWN_MESSAGE' });
   assert.deepEqual(await call({}), { error: 'UNKNOWN_MESSAGE' });
   assert.deepEqual(await call({ type: 'PING' }, { id: 'other' }), { error: 'UNAUTHORIZED' });
+  assert.deepEqual(await call({ type: 'PING' }, {}), { error: 'UNAUTHORIZED' });
+  assert.deepEqual(await call({ type: 'PING' }, null), { error: 'UNAUTHORIZED' });
 });
 
-test('TWEETS_COLLECTED responds on the failure path without an API key', async () => {
+test('TWEETS_COLLECTED fails gracefully without claiming tweets when on-device AI is unavailable', async () => {
   const { messageHandlers } = await load('../src/background/quiz-generator.js');
   const tweets = [{ id: '1', contentHash: 'h', author: 'a', text: 'hello world, this is a tweet' }];
 
   const result = await messageHandlers.TWEETS_COLLECTED({ tweets });
   assert.equal(result.success, false);
-  assert.match(result.error, /API key not configured/);
+  assert.equal(result.aiState, 'unavailable');
+  assert.match(result.error, /On-device AI/);
+  assert.equal(storage.usedTweetHashes, undefined, 'tweets stay unused while AI is unavailable');
 
   const invalid = await messageHandlers.TWEETS_COLLECTED({ tweets: 'nope' });
   assert.equal(invalid.success, false);
 });
 
-test('generateQuiz sends the API key in a header, never in the URL', async () => {
-  storage.apiKey = 'SECRET-KEY';
-  const { generateQuiz } = await load('../src/background/quiz-generator.js');
-  const quiz = { type: 'true_false', question: 'Q?', answer: 'true' };
-  let request;
-  globalThis.fetch = async (url, init) => {
-    request = { url, init };
-    return {
-      ok: true,
-      json: async () => ({
-        candidates: [{ content: { parts: [{ text: JSON.stringify(quiz) }] } }],
-      }),
-    };
-  };
+test('TWEETS_COLLECTED is a quiet no-op when Quiz mode is disabled', async () => {
+  syncStorage.quizEnabled = false;
+  const calls = mockChromeAi(
+    JSON.stringify({ type: 'true_false', question: 'Q?', answer: 'true' })
+  );
+  const { messageHandlers } = await load('../src/background/quiz-generator.js');
+  const tweets = [{ id: '1', contentHash: 'h', author: 'a', text: 'hello world, this is a tweet' }];
 
-  const result = await generateQuiz([
-    { id: '1', contentHash: 'h', author: 'a', text: 'some tweet text' },
-  ]);
+  const result = await messageHandlers.TWEETS_COLLECTED({ tweets });
+  assert.deepEqual(result, { success: false, disabled: true });
+  assert.equal(calls.length, 0);
+  assert.equal(broadcasts.length, 0, 'must not broadcast QUIZ_ERROR when quiz mode is off');
+  assert.equal(
+    storage.usedTweetHashes,
+    undefined,
+    'must not consume tweets while quiz mode is off'
+  );
+});
+
+test('generateQuiz runs on-device with Chrome Built-in AI and never calls fetch', async () => {
+  globalThis.fetch = async () => assert.fail('must not make network requests');
+  const quiz = {
+    type: 'true_false',
+    question: 'Q?',
+    options: ['True', 'False'],
+    answer: 'true',
+    explanation: 'From tweet.',
+  };
+  const calls = mockChromeAi(JSON.stringify(quiz));
+  const { generateQuiz } = await load('../src/background/quiz-generator.js');
+
+  const result = await generateQuiz(
+    [{ id: '1', contentHash: 'h', author: 'a', text: 'some tweet text' }],
+    { quizType: 'true_false' }
+  );
   assert.equal(result.quiz.question, 'Q?');
   assert.equal(result.quiz.tweetCount, 1);
-  assert.doesNotMatch(request.url, /SECRET-KEY|key=/);
-  assert.equal(request.init.headers['x-goog-api-key'], 'SECRET-KEY');
-  assert.equal(JSON.parse(request.init.body).generationConfig.responseMimeType, 'application/json');
+  assert.equal('tweets' in result.quiz, false, 'raw tweet contents are never persisted');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].promptOptions.responseConstraint.properties.type.enum, ['true_false']);
 
   // The same tweet is not quizzed twice.
   const again = await generateQuiz([
     { id: '1', contentHash: 'h', author: 'a', text: 'some tweet text' },
   ]);
   assert.match(again.error, /already been used|have been used/);
+});
+
+test('GET_AI_STATUS reports on-device AI availability', async () => {
+  mockChromeAi('', { availability: 'downloadable' });
+  const { messageHandlers } = await load('../src/background/quiz-generator.js');
+  const status = await messageHandlers.GET_AI_STATUS();
+  assert.equal(status.provider, 'chrome');
+  assert.equal(status.state, 'downloadable');
+});
+
+test('quiz generation broadcasts QUIZ_GENERATING and exposes generating state to REQUEST_QUIZ', async () => {
+  let resolvePrompt;
+  const promptStarted = new Promise((resolve) => {
+    globalThis.LanguageModel = {
+      availability: async () => 'available',
+      create: async () => ({
+        prompt: () => {
+          resolve();
+          return new Promise((done) => {
+            resolvePrompt = done;
+          });
+        },
+        destroy: () => {},
+      }),
+    };
+  });
+
+  const { generateQuiz } = await import('../src/background/quiz-generator.js');
+  const { messageHandlers: queueHandlers } = await import('../src/background/quiz-queue.js');
+
+  const pending = generateQuiz(
+    [{ id: '99', contentHash: 'h99', author: 'a', text: 'a tweet waiting on inference' }],
+    { quizType: 'true_false' }
+  );
+  await promptStarted;
+
+  assert.deepEqual(broadcasts, [{ type: 'QUIZ_GENERATING', generating: true }]);
+  const midFlight = await queueHandlers.REQUEST_QUIZ();
+  assert.equal(midFlight.quiz, null);
+  assert.equal(midFlight.generating, true);
+
+  resolvePrompt(
+    JSON.stringify({
+      type: 'true_false',
+      question: 'Was it generated?',
+      options: ['True', 'False'],
+      answer: 'true',
+      explanation: 'Yes.',
+    })
+  );
+  const result = await pending;
+  assert.equal(result.quiz.question, 'Was it generated?');
+  assert.deepEqual(broadcasts, [
+    { type: 'QUIZ_GENERATING', generating: true },
+    { type: 'QUIZ_GENERATING', generating: false },
+  ]);
+  const after = await queueHandlers.REQUEST_QUIZ();
+  assert.equal(after.generating, false);
 });

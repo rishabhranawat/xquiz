@@ -1,179 +1,161 @@
 # XQuiz
 
-A Chrome and Safari (iPhone, iPad, Mac) extension that tests your attention and retention while scrolling Twitter/X.
+A Chrome and Safari (iPhone, iPad, Mac) extension that tests your attention and retention while scrolling Twitter/X — powered by **100% on-device AI**.
 
 **Built entirely with AI agents. 100% vibe coded.**
 
 ## Screenshots
 
 <p align="center">
-  <img src="assets/quiz.png" width="400" alt="Quiz Interface">
-  <img src="assets/settings.png" width="400" alt="Settings">
+  <img src="assets/quiz.png" width="320" alt="Quiz Interface">
+  <img src="assets/loading.png" width="320" alt="On-Device Quiz Generation">
+</p>
+<p align="center">
+  <img src="assets/settings.png" width="320" alt="Settings">
+  <img src="assets/scorecard.png" width="320" alt="Shareable Scorecard">
 </p>
 
 ## What it does
 
-XQuiz monitors the tweets you scroll past on Twitter/X and periodically generates quiz questions to test how much you're actually absorbing. It uses Google's Gemini AI to create questions based on the content you've read.
+XQuiz monitors the tweets you actually spend time reading on X (Twitter) and periodically generates quiz questions to test how much you're absorbing. All inference runs **100% locally on your device** using your browser or OS's built-in AI (Chrome Built-in AI / Gemini Nano on Chrome, Apple Foundation Models on Safari) — no API keys, no accounts, and zero external network requests.
 
 ## Features
 
-- **Automatic tweet collection** - Tracks tweets as you scroll through your feed
-- **AI-generated quizzes** - Creates multiple choice, true/false, and fill-in-the-blank questions
-- **Progress tracking** - Monitors your score, accuracy percentage, and answer streaks
-- **Shareable scorecards** - Generate a PNG scorecard of your stats (wide or square, dark or light); share it with the native share sheet (iPhone/Android/Mac), copy or download it
-- **Daily reading digest** - Optional top-10 summary of the posts you actually spent time on (see below)
-- **Safari / iPhone support** - Same code, touch-friendly popup UI and tap-free "read" detection (see [Safari](#safari-iphone-ipad-mac))
-- **Configurable** - Adjust how many tweets trigger a quiz
-- **Distraction mode** - Optional toggle that hides video posts and image-only posts (pictures, GIFs or cards with no text) from your feed; hidden posts are never used for quizzes
-- **Quiz history** - Review your most recent quiz questions and clear them whenever you like
-- **Custom attention timer** - Pick how long a tweet must stay visible before it counts as “read”
-- **Track specific pages** - Decide whether quizzes should monitor only the home feed or additional sections like user profiles
-
-## Daily reading digest
-
-Optional and **off by default** (Settings > Daily digest > "Track my reading for the daily digest").
-
-- While enabled, XQuiz records how long each post is on screen (at least 60% visible, tab visible and focused, no 30s of inactivity; no hover needed). Posts with under 1.5s of attention are ignored and ads are skipped.
-- Reading data is stored only in extension local storage in this browser, capped at ~500 posts per day and kept for 7 days. You can pause tracking or clear all reading data and digests at any time.
-- At your chosen time (default 9:00 PM) XQuiz ranks the day's posts by inferred intent (dwell time relative to expected reading time at ~238 wpm, with a bonus for revisits) and builds a digest of the top 10, delivered as a notification that opens the digest page (Chrome; on Safari it is built when you open the popup) (past 7 days available, with "Copy as text" and "Email it to me").
-- **Privacy:** reading data never leaves the browser, except that the text of the top 10 posts is sent to Gemini (with your own API key) to write the summary. Without a key, or if the call fails, a plain digest is built locally.
+- **100% on-device AI** - Generates quizzes locally with Chrome Built-in AI (`LanguageModel`) or Apple Intelligence (`FoundationModels`) — zero API keys or cloud calls
+- **Three quiz formats** - Multiple choice, true/false, and fill-in-the-blank questions with explanations
+- **Live generation indicator** - Shows a loading spinner in both the side panel (_"Crafting your quiz…"_) and feed badge (_"GENERATING QUIZ…"_) while on-device inference runs
+- **Progress tracking** - Tracks your score, accuracy percentage, current streak, and best streak
+- **Shareable scorecards** - Generate a PNG scorecard of your stats (wide or square, dark or light); download, copy, post on X, or use the native share sheet
+- **Quiz mode toggle** - Pause quizzes anytime from Settings while keeping Distraction mode active
+- **Distraction mode** - Optional feed filter that hides video posts and image-only posts (pictures, GIFs, or link cards with no text); hidden posts are never quizzed
+- **Quiz history** - Review recent quiz questions and clear history whenever you like
+- **Configurable attention tracking** - Set how many tweets trigger a quiz, how long a post must be read to count, and which pages (Home timeline / User profiles) are tracked
+- **Safari / iPhone support** - Same codebase, touch-friendly popup UI, tap-free viewport-dwell detection, and a native Swift `FoundationModels` bridge (see [Safari](#safari-iphone-ipad-mac))
 
 ## Safari (iPhone, iPad, Mac)
 
 `npm run build:safari` builds a Safari Web Extension into `dist-safari/` from the same sources (`--target=safari` in `scripts/build.mjs`; the manifest is derived from `src/manifest.json` by `scripts/manifest.mjs`). On Safari:
 
-- The UI is the toolbar popup (iPhone: **aA** menu > XQuiz) instead of a side panel; it is the side panel page with a `layout-popup` layout (full width, 44px touch targets, 16px inputs, safe-area insets).
-- With no hover on touch devices, a tweet counts as read once at least 60% of it (or 60% of the viewport for tall posts) has been on screen with the page visible for your configured time. Desktop hover behaviour is unchanged.
-- There is no notifications API: the digest is built when the popup opens or X loads after your delivery time, and opens inside the popup.
-- The Xcode project must be generated on a Mac. See [safari/README.md](safari/README.md) for the step-by-step guide (signing with a free Apple ID, enabling the extension on iPhone, granting x.com access, App Store notes) and run `scripts/safari-convert.sh com.yourname.xquiz`.
-- Privacy: see [PRIVACY.md](PRIVACY.md). Chrome Web Store listing text: [docs/store-listing.md](docs/store-listing.md).
+- The UI opens as the toolbar popup (iPhone: **aA** menu > XQuiz) using a responsive touch layout (`popup.css`).
+- On-device quiz generation bridges via `nativeMessaging` to `safari/SafariWebExtensionHandler.swift`, which runs Apple's on-device `FoundationModels` framework (`@Generable` guided generation on iOS 26 / macOS 26 with Apple Intelligence).
+- Without hover on touch devices, a tweet counts as read once at least 60% of it (or 60% of the viewport for tall posts) stays visible for your configured dwell time.
+- The Xcode project must be generated on a Mac with `scripts/safari-convert.sh com.yourname.xquiz` (see [safari/README.md](safari/README.md)).
 
-## Security considerations
+## Security & Privacy
 
-- Your Gemini API key is stored only in Chrome's local storage (never synced to the cloud) and is only accessible from trusted extension surfaces.
-- The key is sent to Google in the `x-goog-api-key` request header, never in the URL, and is never logged.
-- Background message handlers validate the sender, preventing other extensions from querying your settings or stats.
-- Permissions are kept minimal: `storage`, `alarms`, `notifications` and `sidePanel` (Chrome only; Safari uses `storage` and `alarms`), and host access to `x.com` / `twitter.com` only.
+- **Zero network calls**: Extension pages enforce `connect-src 'none'`, `object-src 'none'`, `script-src 'self'`, and `frame-ancestors 'none'` via Content Security Policy.
+- **Minimal permissions**: Chrome uses only `sidePanel` and `storage` (Safari uses `storage` and `nativeMessaging`), with HTTPS-only host access to `https://x.com/*` and `https://twitter.com/*`.
+- **Privilege separation**: Background message handlers fail closed on sender identity and enforce strict separation between content-script messages (`TWEETS_COLLECTED`, `OPEN_SIDE_PANEL` from top-frame HTTPS X tabs) and extension-page-only settings/stats/history handlers.
+- **Prompt-injection & data minimization**: Untrusted tweet text is validated, stripped of control/bidi characters, length-bounded, and wrapped in isolated `<untrusted_tweets_json>` delimiters; raw tweet text is never persisted to storage.
+- Full policy: [PRIVACY.md](PRIVACY.md). Chrome Web Store listing & hardening checklist: [docs/store-listing.md](docs/store-listing.md).
 
 ## Installation
 
-XQuiz is built with [esbuild](https://esbuild.github.io/), so the extension is loaded from the generated `dist/` folder rather than the repository root (the repo root has no `manifest.json` on purpose, so loading it fails with "Manifest file is missing" instead of a confusing script error).
+XQuiz is built with [esbuild](https://esbuild.github.io/), so load the generated `dist/` folder rather than the repository root:
 
 1. Clone this repository and run `npm install`
 2. Run `npm run build`
 3. Open Chrome and navigate to `chrome://extensions`
-4. Enable "Developer mode" (toggle in top right)
-5. Click "Load unpacked" and select the `dist/` folder
+4. Enable **Developer mode** (top right)
+5. Click **Load unpacked** and select the `dist/` folder
 
-After code changes, run `npm run build` again (or keep `npm run watch` running) and click the reload icon on the extension card.
+After code changes, run `npm run build` again (or `npm run watch`) and click the reload icon on the extension card.
 
-## Setup
+## Setup & Usage
 
-1. Click the XQuiz icon to open the side panel
-2. Click the settings gear icon
-3. Enter your [Gemini API key](https://aistudio.google.com/apikey)
-4. Adjust tweets-per-quiz if desired (default: 5)
-
-## Usage
-
-1. Navigate to twitter.com or x.com
-2. Open the XQuiz side panel by clicking the extension icon
-3. Scroll through your feed as normal
-4. When enough tweets are collected, a quiz will appear
-5. Answer questions and track your retention!
+1. Navigate to `https://x.com` or `https://twitter.com`
+2. Click the XQuiz icon to open the side panel
+3. If Chrome prompts for a one-time local model download, click **Download on-device model** (no API key needed)
+4. Scroll through your feed as normal — when enough tweets are collected, XQuiz generates a quiz on device
+5. Open Settings (gear icon) anytime to toggle **Quiz mode**, enable **Distraction mode**, or tune tracking preferences
 
 ## Project Structure
 
 ```
 xquiz/
-├── PRIVACY.md                  # Privacy policy (store listings)
-├── docs/store-listing.md       # Chrome Web Store listing text and permission justifications
-├── safari/                     # Safari/Xcode instructions (README.md); generated XQuizApp/ lands here
-├── icons/                      # Extension icons
+├── PRIVACY.md                      # Privacy policy (store listings)
+├── docs/store-listing.md           # Chrome Web Store listing & hardening checklist
+├── safari/                         # Safari/Xcode guide + Swift Foundation Models handler
+│   ├── README.md
+│   └── SafariWebExtensionHandler.swift
+├── icons/                          # Extension icons (16, 48, 128 px PNG)
+├── assets/                         # Screenshots (quiz, loading, settings, scorecard)
 ├── scripts/
-│   ├── build.mjs               # esbuild bundler -> dist/ or dist-safari/ (--target=safari)
-│   ├── manifest.mjs            # Pure Chrome -> Safari manifest transform
-│   ├── safari-convert.sh       # macOS: build + xcrun safari-web-extension-converter
-│   └── package.mjs             # Builds and zips dist/ for the Chrome Web Store
+│   ├── build.mjs                   # esbuild bundler -> dist/ or dist-safari/ (--target=safari)
+│   ├── manifest.mjs                # Pure Chrome -> Safari manifest transform
+│   ├── verify-store-package.mjs    # Automated Chrome Web Store hardening verifier
+│   ├── safari-convert.sh           # macOS: build + xcrun safari-web-extension-converter
+│   └── package.mjs                 # Production build + store verification + ZIP packaging
 ├── src/
-│   ├── manifest.json           # Chrome manifest (paths relative to dist/); Safari's is derived from it
-│   ├── shared/                 # Used by every context; no DOM, tiny chrome surface
-│   │   ├── constants.js        # Message types, defaults, storage keys, limits
-│   │   ├── browser.js          # Platform shim: browser/chrome namespace + feature detection
-│   │   ├── visibility.js       # Pure "post is on screen" rule (digest + touch quiz tracking)
-│   │   ├── logger.js           # Logger (debug output only in watch/debug builds)
-│   │   ├── messaging.js        # sendMessage / message router / listeners
-│   │   ├── settings.js         # Pure settings normalization
-│   │   ├── stats.js            # Pure stats updates
-│   │   ├── storage.js          # Promise-based chrome.storage + settings persistence
-│   │   └── tweet-hash.js       # Pure tweet content hashing
-│   ├── background/             # Service worker
-│   │   ├── service-worker.js   # Entry point: registers listeners, merges handlers
-│   │   ├── store.js            # Persisted write-through state (survives worker restarts)
-│   │   ├── quiz-generator.js   # Gemini request/prompt, TWEETS_COLLECTED handler
-│   │   ├── quiz-parser.js      # Pure JSON parsing/repair/validation of model output
-│   │   ├── quiz-queue.js       # Persisted queue of quizzes waiting for the panel
-│   │   ├── quiz-history.js     # Past questions log
-│   │   ├── tweet-history.js    # Tweets already quizzed (de-duplication)
-│   │   ├── stats.js            # Persisted score/streak
-│   │   ├── settings-handlers.js# GET/UPDATE_SETTINGS
-│   │   └── side-panel.js       # Side panel enable/open logic
-│   ├── content/                # Content script (runs on x.com / twitter.com)
-│   │   ├── content.js          # Entry point wiring the modules together
-│   │   ├── page-tracker.js     # Which pages count (pure) + SPA navigation watcher
-│   │   ├── tweet-extractor.js  # DOM selectors -> tweet data
-│   │   ├── post-classifier.js  # Video / image-only / text classification (pure + DOM)
-│   │   ├── tweet-collector.js  # Buffer + de-duplication of read tweets
-│   │   ├── attention-tracker.js# "Read" detection: hover on desktop, chooses the tracker below on touch
-│   │   ├── attention-visibility.js# Viewport-dwell "read" detection for touch devices
-│   │   ├── dwell-tracker.js    # Daily digest reading-time tracking
-│   │   ├── status-indicator.js # Floating READING / NOT READING badge
-│   │   ├── auto-open.js        # Opens the side panel on the next user gesture
-│   │   └── distraction.js      # Distraction mode: hide video / image-only posts
-│   └── sidepanel/              # Side panel UI
-│       ├── index.html, styles.css, popup.css (Safari popup layout)
-│       ├── sidepanel.js        # Entry point: creates views, handles messages
-│       ├── quiz-view.js        # Quiz card, progress counter, empty/error state
-│       ├── settings-view.js    # Settings modal
-│       ├── history-view.js     # Past questions list
-│       ├── share-view.js       # Share modal (download / post to X)
-│       ├── scorecard.js        # Canvas scorecard rendering
-│       ├── stats-view.js       # Score / streak / accuracy bar
-│       ├── answer-check.js     # Pure answer checking
-│       └── dom.js              # DOM helpers
-├── tests/                      # Unit tests (node --test)
-├── dist/                       # Chrome build output (gitignored) - load this in Chrome
-└── dist-safari/                # Safari build output (gitignored) - input for the Xcode converter
+│   ├── manifest.json               # Chrome MV3 manifest (strict CSP, minimal permissions)
+│   ├── shared/                     # Shared pure modules & platform shims
+│   │   ├── constants.js            # Message types, defaults, storage keys, limits
+│   │   ├── browser.js              # Browser namespace shim & feature detection
+│   │   ├── on-device-ai.js         # Chrome Built-in AI + Safari native Foundation Models client
+│   │   ├── messaging.js            # Privilege-separated message router & sender verification
+│   │   ├── settings.js             # Pure settings normalization & legacy migration
+│   │   ├── storage.js              # Promise-based storage + legacy key cleanup
+│   │   ├── stats.js                # Pure stats updates
+│   │   ├── daily-log.js            # 30-day aggregate answer log (for scorecards)
+│   │   ├── scorecard-model.js      # Pure scorecard view model
+│   │   ├── tweet-hash.js           # Pure tweet content hashing
+│   │   ├── visibility.js           # Pure viewport visibility rule (touch devices)
+│   │   └── logger.js               # Debug-gated logger
+│   ├── background/                 # Service worker
+│   │   ├── service-worker.js       # Entry point: listeners + privilege-separated router
+│   │   ├── store.js                # Persisted write-through state (survives worker sleep)
+│   │   ├── quiz-generator.js       # On-device prompt/schema, sanitization, TWEETS_COLLECTED
+│   │   ├── quiz-parser.js          # Pure JSON parsing/repair/validation
+│   │   ├── quiz-queue.js           # Persisted quiz queue + generation-in-flight state
+│   │   ├── quiz-history.js         # Past questions log
+│   │   ├── tweet-history.js        # Deduplication hashes of quizzed tweets
+│   │   ├── stats.js                # Persisted score/streak/daily log
+│   │   ├── settings-handlers.js    # GET/UPDATE_SETTINGS + startup migration
+│   │   └── side-panel.js           # Side panel enable/open lifecycle
+│   ├── content/                    # Content script (runs on https://x.com / https://twitter.com)
+│   │   ├── content.js              # Entry point wiring modules together
+│   │   ├── page-tracker.js         # Tracked-page rules + SPA navigation watcher
+│   │   ├── tweet-extractor.js      # DOM selectors -> sanitized tweet data
+│   │   ├── post-classifier.js      # Video / image-only / text classification
+│   │   ├── tweet-collector.js      # Buffer + deduplication of read tweets
+│   │   ├── attention-tracker.js    # Hover (desktop) or viewport-dwell (touch) read detection
+│   │   ├── attention-visibility.js # Viewport-dwell attention tracker for touch devices
+│   │   ├── status-indicator.js     # Floating READING / GENERATING QUIZ / QUIZ OFF badge
+│   │   ├── auto-open.js            # Opens side panel on user pointer gesture
+│   │   └── distraction.js          # Distraction mode: hide video / image-only posts
+│   └── sidepanel/                  # Side panel / Safari popup UI
+│       ├── index.html, styles.css, popup.css
+│       ├── sidepanel.js            # Entry point wiring views and message handlers
+│       ├── quiz-view.js            # Quiz card, loading card, counter, empty/off state
+│       ├── settings-view.js        # Settings modal + on-device AI status/download
+│       ├── history-view.js         # Past questions list
+│       ├── share-view.js           # Share modal (download / copy / native share / post)
+│       ├── scorecard.js            # Canvas scorecard renderer
+│       ├── scorecard-layout.js     # Pure canvas layout math
+│       ├── stats-view.js           # Score / streak / accuracy bar
+│       ├── answer-check.js         # Pure answer checking
+│       └── dom.js                  # Safe DOM helpers (textContent only)
+└── tests/                          # Unit & integration tests (node --test)
 ```
 
 ## Development
 
 Requires Node.js 20+.
 
-| Command                | What it does                                                                      |
-| ---------------------- | --------------------------------------------------------------------------------- |
-| `npm run build`        | Bundle into `dist/` and verify every path in the manifest exists                  |
-| `npm run build:safari` | Bundle the Safari Web Extension into `dist-safari/` (then see `safari/README.md`) |
-| `npm run watch`        | Rebuild on change, with debug logging enabled                                     |
-| `npm run lint`         | ESLint (flat config)                                                              |
-| `npm run format`       | Prettier (`npm run format:check` verifies without writing)                        |
-| `npm test`             | Unit tests with Node's built-in test runner                                       |
-| `npm run package`      | Build and zip `dist/` into `xquiz-<version>.zip`                                  |
-
-CI (`.github/workflows/ci.yml`) runs install, lint, format check, tests and both builds (Chrome and Safari) on every push and pull request.
-
-### Extending XQuiz
-
-- **New message type**: add it to `MESSAGE_TYPES` in `src/shared/constants.js`. Handle requests in a background module by exporting a `messageHandlers` object (type -> `(message, sender) => response`) and spreading it into the router in `service-worker.js`. Send with `sendMessage(MESSAGE_TYPES.X, payload)`. Every request receives a response (`{ error }` on failure). For notifications to the panel/content script, use `broadcast()` and `listenForMessages()`.
-- **New setting**: add its default (and limits) in `src/shared/constants.js`, handle it in `normalizeSettings` (`src/shared/settings.js`, with a test), add it to `SYNC_SETTING_KEYS` if it should sync, add the control to `index.html` and read/write it in `settings-view.js`.
-- **New content-script feature**: create a module in `src/content/` exporting a factory/functions and initialise it in `init()` in `content.js`. Keep DOM selectors in `tweet-extractor.js` and decision logic in pure functions so they can be tested.
-- **New side panel view**: add its markup to `index.html`, create `src/sidepanel/<name>-view.js` exporting `create<Name>View()` that looks up elements with `byId`, and instantiate it in `sidepanel.js`. Render untrusted text with `textContent`, never `innerHTML`.
-- **New persisted background state**: use `createStore()` from `src/background/store.js` so state is reloaded after the service worker sleeps.
+| Command                | What it does                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `npm run build`        | Bundle into `dist/` and verify every path in the manifest exists                   |
+| `npm run build:safari` | Bundle the Safari Web Extension into `dist-safari/` (then see `safari/README.md`)  |
+| `npm run watch`        | Rebuild on change, with debug logging enabled                                      |
+| `npm run lint`         | ESLint (flat config)                                                               |
+| `npm run format`       | Prettier (`npm run format:check` verifies without writing)                         |
+| `npm test`             | Unit and integration tests with Node's built-in test runner                        |
+| `npm run verify:store` | Run automated Chrome Web Store security & packaging checks against `dist/`         |
+| `npm run package`      | Production build (`XQUIZ_DEBUG=0`), run store verification, and create release ZIP |
 
 ## Requirements
 
-- Chrome (Manifest V3), or Safari 16+ on iOS/iPadOS/macOS (needs a Mac with Xcode to build the app)
-- Gemini API key
+- Chrome 116+ with Built-in AI (`LanguageModel` / Gemini Nano), or Safari on an Apple Intelligence–capable iPhone/iPad/Mac (iOS 26 / macOS 26; needs a Mac with Xcode to build the Safari app)
 
 ## License
 

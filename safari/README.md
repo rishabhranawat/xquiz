@@ -4,15 +4,14 @@ XQuiz ships to Safari as a **Safari Web Extension**: the same JavaScript as the 
 
 ## What differs from Chrome
 
-| Area                | Chrome                                    | Safari (iOS / macOS)                                                                                        |
-| ------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| UI                  | Side panel                                | Toolbar popup (iPhone: "aA" menu > XQuiz; full-width sheet). Same HTML, `layout-popup` class + `popup.css`  |
-| Quiz "read" trigger | Hover over a tweet for N s                | Touch devices: tweet >= 60% on screen (or filling 60% of the viewport) with the page visible for N s        |
-| Daily digest alert  | Notification + alarm                      | No notifications API. Digest is built when the popup opens / X loads once it is due; open it from the popup |
-| Digest page         | New tab                                   | Opens inside the popup, with a "Back to XQuiz" link                                                         |
-| Settings sync       | `storage.sync`                            | Safari maps `storage.sync` to local storage (no cross-device sync)                                          |
-| Background          | Module service worker                     | Classic non-persistent script (single IIFE bundle). iOS unloads it often; all state is persisted already    |
-| Permissions         | storage, alarms, sidePanel, notifications | storage, alarms. Host access to x.com / twitter.com must be granted by the user in Safari                   |
+| Area                | Chrome                               | Safari (iOS / macOS)                                                                                                                      |
+| ------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| UI                  | Side panel                           | Toolbar popup (iPhone: "aA" menu > XQuiz; full-width sheet). Same HTML, `layout-popup` class + `popup.css`                                |
+| Quiz "read" trigger | Hover over a tweet for N s           | Touch devices: tweet >= 60% on screen (or filling 60% of the viewport) with the page visible for N s                                      |
+| Settings sync       | `storage.sync`                       | Safari maps `storage.sync` to local storage (no cross-device sync)                                                                        |
+| Background          | Module service worker                | Classic non-persistent script (single IIFE bundle). iOS unloads it often; all state is persisted already                                  |
+| Permissions         | storage, sidePanel                   | storage, nativeMessaging (Apple Foundation Models bridge). Host access to https://x.com / https://twitter.com must be granted by the user |
+| On-device AI        | Chrome Built-in AI (`LanguageModel`) | Apple `FoundationModels` via `SafariWebExtensionHandler.swift` (iOS 26 / macOS 26 with Apple Intelligence)                                |
 
 The Safari manifest is generated from `src/manifest.json` by `toSafariManifest()` in `scripts/manifest.mjs` (unit tested). Do not edit it by hand.
 
@@ -57,7 +56,7 @@ The Safari manifest is generated from `src/manifest.json` by `toSafariManifest()
    - iOS 18 and later: Settings > Apps > Safari > Extensions > XQuiz > turn on. (iOS 16-17: Settings > Safari > Extensions.)
    - Under "Allow Extension", allow it on **x.com** and **twitter.com** ("Allow" or "Ask"). Without this, the content script never runs and no tweets are collected.
 
-6. Open Safari, go to x.com, tap **aA** in the address bar > **Manage Extensions** to make sure XQuiz is on, then tap **aA > XQuiz** to open the popup. Add your Gemini API key under the gear icon.
+6. Open Safari, go to x.com, tap **aA** in the address bar > **Manage Extensions** to make sure XQuiz is on, then tap **aA > XQuiz** to open the popup. Check the gear icon > On-device AI card to confirm Apple Intelligence is ready (no API key needed).
 
 7. Scroll your feed. The status badge sits above X's tab bar. After enough tweets stay on screen for the configured time, open XQuiz from **aA** for the quiz.
 
@@ -77,7 +76,7 @@ Run the macOS scheme, then Safari > Settings > Extensions > enable XQuiz and all
 | XQuiz not listed in Safari Extensions   | Run the app target once (the container app must be installed). Check the extension target is signed with the same team.                           |
 | "No Team" / signing errors              | Pick your Team on both targets; the bundle id must be unique (change `com.yourname`).                                                             |
 | Extension on but nothing collected      | Allow x.com in the extension's website access (step 5). Reload the tab. Open the popup to see if tracking page types match (Settings > Pages).    |
-| Quiz never appears                      | Add a Gemini key. Quizzes are generated by the background script; check the key in the popup settings and the network.                            |
+| Quiz never appears                      | Check Settings > On-device AI: Safari uses Apple Intelligence (`FoundationModels`, iOS/macOS 26+). Ensure Quiz mode is toggled on.                |
 | Digest not generated by itself          | Expected on Safari: no notifications and alarms are best effort. It is built when you open the popup or load X after your delivery time.          |
 | Popup looks cramped / zooms when typing | Inputs are 16px by design; make sure you are on a build from `npm run build:safari`, then clean the Xcode build folder (Shift-Cmd-K).             |
 | Xcode says "manifest key not supported" | Warnings for keys Safari ignores are harmless. Errors about `service_worker` mean the Chrome build was converted: use `dist-safari`, not `dist`.  |
@@ -87,7 +86,7 @@ Run the macOS scheme, then Safari > Settings > Extensions > enable XQuiz and all
 ## Known risks (unverified, Mac-only)
 
 - x.com's mobile web markup is largely the same as desktop (`article[data-testid="tweet"]`) but is not guaranteed; if tweets are not collected on iPhone, inspect the DOM and adjust `src/content/tweet-extractor.js`. Distraction mode and the digest depend on the same selectors.
-- iOS may unload the background script at any time. State is persisted; in-flight Gemini calls can be cut off when the popup closes. Reopening and retrying is safe.
+- iOS may unload the background script at any time. State is persisted; in-flight on-device generation can be cut off when the popup closes. Reopening and retrying is safe.
 - `tabs.create` from an iOS popup is avoided on purpose (digest opens in-popup). Links in the digest open in Safari normally.
 - Per-site permission prompts and the "aA" flow differ slightly between iOS versions.
 - `crypto.randomUUID` requires Safari 15.4+; the build targets iOS 16 so this is fine.
@@ -100,11 +99,11 @@ Requires the paid Developer Program. Checklist:
 2. **Container app**: Apple expects the app to do more than say "enable in Settings". The generated screen is minimal; add a short explainer (what XQuiz does, how to enable it, a link to the privacy policy) before submitting, or review may flag guideline 4.2.
 3. **Privacy policy URL** (required): host `PRIVACY.md` (for example as a GitHub Pages page or the repo file view) and paste the URL in App Store Connect and in the app.
 4. **App Privacy ("nutrition label")**, consistent with what the extension does:
-   - Data **not collected** by the developer: no analytics, no accounts, no server operated by the developer. Everything stays on device.
-   - If you choose to disclose the Gemini call: _User Content > Other User Content_ (text of posts you read) is sent to a third party (Google Gemini) **only** to generate quizzes/digests, linked to no identity by the developer, not used for tracking, not used for advertising. The API key is entered by the user and stays on the device. Answer "No" to tracking.
+   - Data **not collected** by the developer: no analytics, no accounts, no server operated by the developer, and no third-party AI API calls. Everything stays 100% on device.
+   - Quiz questions and AI digests are generated on-device via Apple's `FoundationModels` framework. Answer "No" to data collection and tracking.
    - Reading data (dwell times, quiz history, stats) is stored locally only (up to 7 days for digest data).
 5. **Screenshots** (App Store Connect, 2025 sizes): iPhone 6.9" 1320x2868 (or 1290x2796 / 1260x2736) and 6.5" 1284x2778 or 1242x2688; iPad 13" 2064x2752 if you support iPad; Mac 1280x800 up to 2880x1800 if you ship the macOS app. 1-10 per size. Capture the popup over x.com in Safari, the quiz, the scorecard and settings.
-6. **Review notes** to paste: "XQuiz is a Safari extension for x.com. Enable it in Settings > Apps > Safari > Extensions, allow x.com, open x.com in Safari, tap aA > XQuiz. A demo Gemini API key for review: <provide one>. The key is optional to open the app but quizzes need it. The extension reads visible post text on x.com only on the user's device; post text is sent to Google's Gemini API only to create quizzes/digests. The extension is not affiliated with X Corp." Provide a reviewer Gemini key and a short screen recording.
+6. **Review notes** to paste: "XQuiz is a Safari extension for x.com. Enable it in Settings > Apps > Safari > Extensions, allow x.com, open x.com in Safari, tap aA > XQuiz. All quiz and digest generation runs completely on-device via Apple's Foundation Models framework (no API keys or external servers). The extension reads visible post text on x.com only on the user's device. The extension is not affiliated with X Corp." Provide a short screen recording.
 7. **Trademark**: avoid using the X logo or the name "X" prominently; the name XQuiz and "for Twitter/X" in the description is the safe side. The share card contains an "X" glyph button label; consider removing it before submission. Do not imply endorsement by X Corp.
 8. **Category** Education or Productivity; **age rating** 12+ or 17+ because the extension displays user-generated content from X (answer the questionnaire honestly).
 9. Archive (Product > Archive), upload via Organizer, add to TestFlight first.

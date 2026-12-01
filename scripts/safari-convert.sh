@@ -47,6 +47,12 @@ xcrun safari-web-extension-converter dist-safari \
   --force \
   "$@"
 
+# Replace the converter's template handler with our Apple Foundation Models bridge.
+while IFS= read -r target_handler; do
+  cp safari/SafariWebExtensionHandler.swift "$target_handler"
+  echo "Installed on-device AI handler -> $target_handler"
+done < <(find safari/XQuizApp -name SafariWebExtensionHandler.swift)
+
 echo
 echo "Project generated in safari/XQuizApp. Next: open it in Xcode, pick your Team under"
 echo "Signing & Capabilities for BOTH targets, and Run on your iPhone. See safari/README.md."

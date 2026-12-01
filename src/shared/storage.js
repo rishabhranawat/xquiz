@@ -1,12 +1,16 @@
 /**
  * Promise-based wrappers over chrome.storage and the settings persistence
- * layout: the API key stays in storage.local (never synced); every other
- * setting is synced. Safe to import anywhere; chrome is only touched when a
- * function is called.
+ * layout. All settings are non-secret preferences stored in storage.sync
+ * (Safari maps sync onto local storage). Safe to import anywhere; chrome is
+ * only touched when a function is called.
  */
 
 import { ext } from './browser.js';
-import { DEFAULT_SETTINGS, LEGACY_SYNC_SETTING_KEYS, SYNC_SETTING_KEYS } from './constants.js';
+import {
+  LEGACY_LOCAL_SETTING_KEYS,
+  LEGACY_SYNC_SETTING_KEYS,
+  SYNC_SETTING_KEYS,
+} from './constants.js';
 import { migrateLegacySettings, normalizeSettings } from './settings.js';
 
 /** Current plus legacy keys; legacy values are migrated by normalizeSettings. */
@@ -22,8 +26,7 @@ export const getLocal = (keys) => ext.storage.local.get(keys);
 export const setLocal = (items) => ext.storage.local.set(items);
 
 /**
- * Reads only the synced (non-secret) settings, normalized. Safe to call from
- * content scripts, which never need the API key.
+ * Reads all synced settings, normalized.
  * @returns {Promise<ReturnType<typeof normalizeSettings>>}
  */
 export async function loadSyncedSettings() {
@@ -32,27 +35,24 @@ export async function loadSyncedSettings() {
 }
 
 /**
- * Reads all settings (synced values plus the local API key), normalized.
+ * Reads all settings, normalized.
  * @returns {Promise<ReturnType<typeof normalizeSettings>>}
  */
-export async function loadSettings() {
-  const [synced, local] = await Promise.all([
-    ext.storage.sync.get(READ_SYNC_KEYS),
-    getLocal('apiKey'),
-  ]);
-  return normalizeSettings({ ...synced, apiKey: local.apiKey ?? DEFAULT_SETTINGS.apiKey });
+export function loadSettings() {
+  return loadSyncedSettings();
 }
 
 /**
  * Normalizes and persists settings; returns what was stored.
- * @param {Partial<typeof DEFAULT_SETTINGS>} raw
+ * Also clears any legacy keys (including old local API keys).
+ * @param {Partial<ReturnType<typeof normalizeSettings>>} raw
  */
 export async function saveSettings(raw) {
-  const { apiKey, ...synced } = normalizeSettings(raw);
-  await setLocal({ apiKey });
-  await ext.storage.sync.set(synced);
-  await ext.storage.sync.remove(LEGACY_SYNC_SETTING_KEYS);
-  return { apiKey, ...synced };
+  const normalized = normalizeSettings(raw);
+  await ext.storage.sync.set(normalized);
+  await ext.storage.sync.remove?.(LEGACY_SYNC_SETTING_KEYS);
+  await ext.storage.local.remove?.(LEGACY_LOCAL_SETTING_KEYS);
+  return normalized;
 }
 
 /**
@@ -76,24 +76,26 @@ export function onSyncedSettingsChanged(callback) {
 
 /**
  * One-off storage upgrade: rewrites legacy synced settings into their current
- * shape and deletes the legacy keys. Safe to call repeatedly (a no-op once
- * migrated). Reads also migrate in memory, so nothing depends on this having
- * run.
+ * shape and deletes legacy synced and local keys (including old API keys).
+ * Safe to call repeatedly (a no-op once migrated).
  */
 export async function migrateStoredSettings() {
   const stored = await ext.storage.sync.get(LEGACY_SYNC_SETTING_KEYS);
-  if (!LEGACY_SYNC_SETTING_KEYS.some((key) => key in stored)) return;
-  const current = await ext.storage.sync.get(SYNC_SETTING_KEYS);
-  const { distractionMode, hideVideos, hideImageOnly } = migrateLegacySettings({
-    ...current,
-    ...stored,
-  });
-  await ext.storage.sync.set(
-    Object.fromEntries(
-      Object.entries({ distractionMode, hideVideos, hideImageOnly }).filter(
-        ([, value]) => value !== undefined
+  if (LEGACY_SYNC_SETTING_KEYS.some((key) => key in stored)) {
+    const current = await ext.storage.sync.get(SYNC_SETTING_KEYS);
+    const { distractionMode, hideVideos, hideImageOnly } = migrateLegacySettings({
+      ...current,
+      ...stored,
+    });
+    await ext.storage.sync.set(
+      Object.fromEntries(
+        Object.entries({ distractionMode, hideVideos, hideImageOnly }).filter(
+          ([, value]) => value !== undefined
+        )
       )
-    )
-  );
-  await ext.storage.sync.remove(LEGACY_SYNC_SETTING_KEYS);
+    );
+    await ext.storage.sync.remove?.(LEGACY_SYNC_SETTING_KEYS);
+  }
+
+  await ext.storage.local.remove?.(LEGACY_LOCAL_SETTING_KEYS);
 }

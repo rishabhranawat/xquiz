@@ -6,15 +6,20 @@ import { referencedFiles, toSafariManifest } from '../scripts/manifest.mjs';
 const chromeManifest = JSON.parse(await readFile(new URL('../src/manifest.json', import.meta.url)));
 const safari = toSafariManifest(chromeManifest);
 
-test('does not mutate the Chrome manifest', () => {
-  assert.ok(chromeManifest.permissions.includes('sidePanel'));
+test('does not mutate the Chrome manifest and keeps Chrome permissions, hosts, and CSP hardened', () => {
+  assert.deepEqual(chromeManifest.permissions, ['sidePanel', 'storage']);
+  assert.deepEqual(chromeManifest.host_permissions, ['https://twitter.com/*', 'https://x.com/*']);
+  assert.equal(chromeManifest.minimum_chrome_version, '116');
+  assert.match(chromeManifest.content_security_policy.extension_pages, /connect-src 'none'/);
   assert.ok(chromeManifest.side_panel);
   assert.equal(chromeManifest.background.service_worker, 'background/service-worker.js');
 });
 
-test('removes the side panel and unsupported permissions', () => {
+test('removes the side panel and chrome-only keys, and adds nativeMessaging for Safari', () => {
   assert.equal(safari.side_panel, undefined);
-  assert.deepEqual(safari.permissions, ['storage', 'alarms']);
+  assert.equal(safari.minimum_chrome_version, undefined);
+  assert.deepEqual(safari.permissions, ['storage', 'nativeMessaging']);
+  assert.equal(chromeManifest.permissions.includes('nativeMessaging'), false);
 });
 
 test('uses a classic non-persistent background script', () => {
@@ -45,6 +50,6 @@ test('referencedFiles lists scripts, popup, content scripts and icons', () => {
 
 test('tolerates a manifest without optional keys', () => {
   const minimal = toSafariManifest({ manifest_version: 3, name: 'x', version: '1' });
-  assert.deepEqual(minimal.permissions, []);
+  assert.deepEqual(minimal.permissions, ['nativeMessaging']);
   assert.equal(minimal.action.default_popup, 'sidepanel/index.html');
 });

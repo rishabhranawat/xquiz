@@ -54,12 +54,32 @@ test('validateQuiz forces true/false options and fill-blank null options', () =>
   assert.equal(fb.options, null);
 });
 
-test('validateQuiz rejects malformed quizzes', () => {
+test('validateQuiz rejects malformed quizzes and invalid answers', () => {
   assert.throws(() => validateQuiz(null), /not an object/);
+  assert.throws(() => validateQuiz([]), /not an object/);
   assert.throws(() => validateQuiz({ ...mc, type: 'essay' }), /unknown type/);
   assert.throws(() => validateQuiz({ ...mc, question: '' }), /missing question/);
   assert.throws(() => validateQuiz({ ...mc, answer: undefined }), /missing answer/);
   assert.throws(() => validateQuiz({ ...mc, options: undefined }), /missing options/);
+  assert.throws(() => validateQuiz({ ...mc, answer: 'z' }), /invalid multiple choice answer/);
+  assert.throws(
+    () => validateQuiz({ type: 'true_false', question: 'Q', answer: 'maybe' }),
+    /invalid true\/false answer/
+  );
+});
+
+test('validateQuiz caps oversized fields and option counts', () => {
+  const big = validateQuiz({
+    type: 'multiple_choice',
+    question: 'q'.repeat(1000),
+    options: ['a) 1', 'b) 2', 'c) 3', 'd) 4', 'e) 5'],
+    answer: 'B) extra text',
+    explanation: 'e'.repeat(2000),
+  });
+  assert.equal(big.question.length, 500);
+  assert.equal(big.options.length, 4);
+  assert.equal(big.answer, 'b');
+  assert.equal(big.explanation.length, 1000);
 });
 
 test('parseQuizResponse combines parsing and validation', () => {

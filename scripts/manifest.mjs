@@ -5,14 +5,18 @@
 /** Permissions Safari web extensions do not implement. */
 export const SAFARI_UNSUPPORTED_PERMISSIONS = Object.freeze(['sidePanel', 'notifications']);
 
+/** Permissions added for Safari (native messaging bridges to Apple Foundation Models). */
+export const SAFARI_EXTRA_PERMISSIONS = Object.freeze(['nativeMessaging']);
+
 /** Where the Safari popup lives: the side panel page, laid out as a popup at runtime. */
 export const SAFARI_POPUP_PATH = 'sidepanel/index.html';
 
 /**
  * Derives the Safari Web Extension manifest from the Chrome one.
  *
- * - drops `side_panel` and the `sidePanel`/`notifications` permissions (Safari has neither)
- * - keeps `alarms` (supported, non-persistent) and `storage`
+ * - drops `side_panel` and unsupported Chrome permissions (`sidePanel`, `notifications`)
+ * - keeps `storage` and adds `nativeMessaging` so Safari can call Apple's on-device
+ *   Foundation Models through the Swift handler
  * - replaces the module service worker with a classic, non-persistent
  *   `background.scripts` entry (the build bundles it as a single IIFE)
  * - adds the toolbar popup, which is the extension UI on iOS ("aA" menu >
@@ -24,10 +28,12 @@ export const SAFARI_POPUP_PATH = 'sidepanel/index.html';
 export function toSafariManifest(base) {
   const manifest = structuredClone(base);
 
-  manifest.permissions = (manifest.permissions ?? []).filter(
+  const kept = (manifest.permissions ?? []).filter(
     (permission) => !SAFARI_UNSUPPORTED_PERMISSIONS.includes(permission)
   );
+  manifest.permissions = [...new Set([...kept, ...SAFARI_EXTRA_PERMISSIONS])];
   delete manifest.side_panel;
+  delete manifest.minimum_chrome_version;
 
   const worker = manifest.background?.service_worker;
   if (worker) {

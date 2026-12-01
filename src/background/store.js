@@ -24,10 +24,15 @@ export function createStore(key, createDefault, normalize = (raw) => raw ?? crea
   /** @returns {Promise<T>} */
   async function get() {
     if (cache !== undefined) return cache;
-    loading ??= getLocal(key).then((items) => {
-      cache ??= normalize(items[key]);
-      return cache;
-    });
+    loading ??= getLocal(key)
+      .then((items) => {
+        cache ??= normalize(items[key]);
+        return cache;
+      })
+      .catch((error) => {
+        loading = null;
+        throw error;
+      });
     return loading;
   }
 

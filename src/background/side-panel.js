@@ -1,29 +1,19 @@
 /**
  * Side panel lifecycle: opens it from the toolbar icon, enables it only on
- * X/Twitter tabs, and re-arms the content script's auto-open on navigation.
+ * HTTPS X/Twitter tabs, and re-arms the content script's auto-open on navigation.
  *
- * Only host permissions for x.com/twitter.com are needed: for other sites
- * `tab.url` is simply undefined, which we treat as "not X".
+ * Only host permissions for https://x.com/* and https://twitter.com/* are needed:
+ * for other sites `tab.url` is simply undefined, which we treat as "not X".
  */
 
-import { MESSAGE_TYPES, SIDE_PANEL_PATH, X_HOSTNAMES } from '../shared/constants.js';
+import { MESSAGE_TYPES, SIDE_PANEL_PATH } from '../shared/constants.js';
 import { ext, hasSidePanel } from '../shared/browser.js';
 import { logger } from '../shared/logger.js';
+import { isXUrl } from '../shared/messaging.js';
 
-/**
- * True when `url` points at X/Twitter.
- * @param {string | undefined} url
- */
-export function isXUrl(url) {
-  if (!url) return false;
-  try {
-    return X_HOSTNAMES.includes(new URL(url).hostname);
-  } catch {
-    return false;
-  }
-}
+export { isXUrl };
 
-/** Enables the side panel on X tabs and disables (closes) it elsewhere. */
+/** Enables the side panel on HTTPS X tabs and disables (closes) it elsewhere. */
 async function updateSidePanel(tabId) {
   try {
     const tab = await ext.tabs.get(tabId);
@@ -47,7 +37,11 @@ async function updateSidePanel(tabId) {
 export function registerSidePanel() {
   if (!hasSidePanel()) return;
   ext.action.onClicked.addListener((tab) => {
-    ext.sidePanel.open({ tabId: tab.id });
+    if (tab?.id != null) {
+      ext.sidePanel.open({ tabId: tab.id }).catch((error) => {
+        logger.debug('Side panel open ignored:', error?.message);
+      });
+    }
   });
 
   ext.tabs.onUpdated.addListener((tabId, changeInfo) => {
@@ -70,7 +64,8 @@ export const messageHandlers = {
       await ext.sidePanel.open({ tabId: sender.tab.id });
       return { success: true };
     } catch (error) {
-      return { success: false, error: error.message };
+      logger.warn('Failed to open side panel:', error?.message);
+      return { success: false, error: 'Could not open side panel.' };
     }
   },
 };

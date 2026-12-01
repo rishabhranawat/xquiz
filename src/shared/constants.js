@@ -4,9 +4,6 @@
  * and browser/chrome APIs so it can be imported anywhere (including tests).
  */
 
-export const GEMINI_MODEL = 'gemini-2.0-flash';
-export const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-
 /** Pages the user can opt in to tracking (see `allowedPages` setting). */
 export const PAGE_IDS = {
   HOME: 'home',
@@ -15,17 +12,13 @@ export const PAGE_IDS = {
 
 /** Default values for every user setting. Add new settings here first. */
 export const DEFAULT_SETTINGS = Object.freeze({
+  quizEnabled: true,
   tweetsPerQuiz: 5,
-  apiKey: '',
   distractionMode: false,
   hideVideos: true,
   hideImageOnly: true,
   viewTimeMs: 2000,
   allowedPages: Object.freeze([PAGE_IDS.HOME]),
-  // Daily digest (see src/shared/digest-constants.js). Reading is never tracked until enabled.
-  digestEnabled: false,
-  digestPaused: false,
-  digestTime: '21:00',
 });
 
 /** Allowed ranges for numeric settings (mirrors the settings sliders). */
@@ -35,26 +28,35 @@ export const SETTING_LIMITS = Object.freeze({
 });
 
 /**
- * Settings synced across devices via chrome.storage.sync. Everything else in
- * DEFAULT_SETTINGS (the API key) lives in chrome.storage.local only.
+ * Settings synced across devices via chrome.storage.sync (Safari maps sync
+ * onto local storage).
  */
 export const SYNC_SETTING_KEYS = Object.freeze([
+  'quizEnabled',
   'tweetsPerQuiz',
   'distractionMode',
   'hideVideos',
   'hideImageOnly',
   'viewTimeMs',
   'allowedPages',
+]);
+
+/**
+ * Settings keys that older versions stored in chrome.storage.sync. They are
+ * migrated/removed automatically on upgrade or save.
+ */
+export const LEGACY_SYNC_SETTING_KEYS = Object.freeze([
+  'removeVideos',
   'digestEnabled',
   'digestPaused',
   'digestTime',
 ]);
 
 /**
- * Settings keys that older versions stored in chrome.storage.sync. They are
- * read once so they can be migrated (see migrateLegacySettings) and removed.
+ * Keys that older versions stored in chrome.storage.local (old Gemini API key
+ * and removed Daily digest data). Removed on migration/save.
  */
-export const LEGACY_SYNC_SETTING_KEYS = Object.freeze(['removeVideos']);
+export const LEGACY_LOCAL_SETTING_KEYS = Object.freeze(['apiKey', 'readingLog', 'digests']);
 
 export const QUIZ_TYPES = Object.freeze({
   MULTIPLE_CHOICE: 'multiple_choice',
@@ -84,7 +86,6 @@ export const MESSAGE_TYPES = Object.freeze({
   // Content script -> background
   TWEETS_COLLECTED: 'TWEETS_COLLECTED',
   OPEN_SIDE_PANEL: 'OPEN_SIDE_PANEL',
-  RECONCILE_DIGEST: 'RECONCILE_DIGEST',
 
   // Side panel -> background
   REQUEST_QUIZ: 'REQUEST_QUIZ',
@@ -93,22 +94,16 @@ export const MESSAGE_TYPES = Object.freeze({
   RESET_STATS: 'RESET_STATS',
   GET_SETTINGS: 'GET_SETTINGS',
   UPDATE_SETTINGS: 'UPDATE_SETTINGS',
+  GET_AI_STATUS: 'GET_AI_STATUS',
   GET_QUIZ_HISTORY: 'GET_QUIZ_HISTORY',
   CLEAR_QUIZ_HISTORY: 'CLEAR_QUIZ_HISTORY',
   CLEAR_TWEET_HISTORY: 'CLEAR_TWEET_HISTORY',
-
-  // Daily digest: content script -> background, and side panel / digest page -> background
-  READING_BATCH: 'READING_BATCH',
-  GET_DIGEST: 'GET_DIGEST',
-  LIST_DIGEST_DAYS: 'LIST_DIGEST_DAYS',
-  GENERATE_DIGEST: 'GENERATE_DIGEST',
-  CLEAR_READING_DATA: 'CLEAR_READING_DATA',
-  GET_READING_STATUS: 'GET_READING_STATUS',
 
   // Content script -> side panel (delivered directly; the background ignores it)
   TWEET_PROGRESS: 'TWEET_PROGRESS',
 
   // Background -> side panel
+  QUIZ_GENERATING: 'QUIZ_GENERATING',
   QUIZ_READY: 'QUIZ_READY',
   QUIZ_ERROR: 'QUIZ_ERROR',
 
@@ -123,8 +118,6 @@ export const STORAGE_KEYS = Object.freeze({
   QUIZ_HISTORY: 'quizHistory',
   QUIZ_QUEUE: 'quizQueue',
   DAILY_LOG: 'dailyLog',
-  READING_LOG: 'readingLog',
-  DIGESTS: 'digests',
 });
 
 /** Caps that keep persisted state bounded. */

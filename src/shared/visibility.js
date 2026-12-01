@@ -1,10 +1,10 @@
 /**
- * Pure "is this post being looked at" rule shared by the quiz tracker (touch
- * mode) and the digest dwell tracker. Operates on plain numbers so it is
- * testable without a DOM.
+ * Pure "is this post being looked at" rule used by the touch-device quiz
+ * attention tracker. Operates on plain numbers so it is testable without a DOM.
  */
 
-import { DWELL_VISIBLE_RATIO } from './digest-constants.js';
+/** Fraction of a post (or of the viewport for tall posts) that must be on screen. */
+export const MIN_VISIBLE_RATIO = 0.6;
 
 /** IntersectionObserver thresholds fine-grained enough to notice 60% crossings. */
 export const VISIBILITY_THRESHOLDS = Object.freeze(Array.from({ length: 21 }, (_, i) => i / 20));
@@ -20,7 +20,7 @@ export const VISIBILITY_THRESHOLDS = Object.freeze(Array.from({ length: 21 }, (_
  */
 export function isPostVisible(
   { isIntersecting, intersectionRatio, visibleHeight, viewportHeight },
-  minRatio = DWELL_VISIBLE_RATIO
+  minRatio = MIN_VISIBLE_RATIO
 ) {
   if (!isIntersecting) return false;
   return intersectionRatio >= minRatio || visibleHeight >= viewportHeight * minRatio;

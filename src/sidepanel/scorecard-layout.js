@@ -76,7 +76,7 @@ export function computeBars(plot, days, { barRatio = 0.52, stub = 6 } = {}) {
  * @param {'wide' | 'square'} formatId
  */
 export function computeLayout(formatId = DEFAULT_FORMAT) {
-  const format = FORMATS[formatId] ?? FORMATS[DEFAULT_FORMAT];
+  const format = Object.hasOwn(FORMATS, formatId) ? FORMATS[formatId] : FORMATS[DEFAULT_FORMAT];
   return format.id === 'square' ? squareLayout(format) : wideLayout(format);
 }
 

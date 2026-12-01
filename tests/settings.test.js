@@ -12,16 +12,13 @@ test('normalizeSettings returns the defaults for empty input', () => {
 
 test('normalizeSettings keeps valid values', () => {
   const settings = {
+    quizEnabled: false,
     tweetsPerQuiz: 8,
-    apiKey: 'key',
     distractionMode: true,
     hideVideos: false,
     hideImageOnly: true,
     viewTimeMs: 4000,
     allowedPages: ['home', 'profiles'],
-    digestEnabled: true,
-    digestPaused: true,
-    digestTime: '08:30',
   };
   assert.deepEqual(normalizeSettings(settings), settings);
 });
@@ -50,11 +47,13 @@ test('normalizeSettings sanitizes pages: unknown dropped, empty defaults to home
   assert.deepEqual(normalizeSettings({ allowedPages: 'home' }).allowedPages, ['home']);
 });
 
-test('normalizeSettings coerces flags and trims the API key', () => {
+test('normalizeSettings coerces flags, defaults quizEnabled to true, and drops apiKey', () => {
   assert.equal(normalizeSettings({ distractionMode: 1 }).distractionMode, true);
   assert.equal(normalizeSettings({ distractionMode: undefined }).distractionMode, false);
-  assert.equal(normalizeSettings({ apiKey: '  abc  ' }).apiKey, 'abc');
-  assert.equal(normalizeSettings({ apiKey: 42 }).apiKey, '');
+  assert.equal(normalizeSettings({}).quizEnabled, true);
+  assert.equal(normalizeSettings({ quizEnabled: false }).quizEnabled, false);
+  assert.equal(normalizeSettings({ quizEnabled: 'no' }).quizEnabled, true);
+  assert.equal('apiKey' in normalizeSettings({ apiKey: 'secret' }), false);
 });
 
 test('normalizeSettings does not share the default pages array', () => {
@@ -113,17 +112,9 @@ test('normalizeSettings migrates legacy removeVideos and drops the key', () => {
   assert.equal(normalizeSettings({ removeVideos: false }).distractionMode, false);
 });
 
-test('digest settings default to off, not paused and 9 PM', () => {
-  const settings = normalizeSettings({});
-  assert.equal(settings.digestEnabled, false);
-  assert.equal(settings.digestPaused, false);
-  assert.equal(settings.digestTime, '21:00');
-});
-
-test('normalizeSettings validates and pads the digest time', () => {
-  assert.equal(normalizeSettings({ digestTime: '7:05' }).digestTime, '07:05');
-  assert.equal(normalizeSettings({ digestTime: ' 23:59 ' }).digestTime, '23:59');
-  for (const bad of ['24:00', '12:60', 'noon', '', 7, null]) {
-    assert.equal(normalizeSettings({ digestTime: bad }).digestTime, '21:00');
-  }
+test('normalizeSettings drops removed legacy keys like apiKey and digest settings', () => {
+  const cleaned = normalizeSettings({ apiKey: 'secret', digestEnabled: true, digestTime: '21:00' });
+  assert.equal('apiKey' in cleaned, false);
+  assert.equal('digestEnabled' in cleaned, false);
+  assert.equal('digestTime' in cleaned, false);
 });

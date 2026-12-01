@@ -34,16 +34,25 @@ export function isOnTrackedPage(pathname, allowedPages) {
 
 /**
  * Calls `onChange` whenever the URL changes without a page load (X is a SPA)
- * or on back/forward navigation.
+ * or on back/forward navigation. Returns a cleanup function that disconnects
+ * the observer and removes the popstate listener.
  * @param {() => void} onChange
+ * @returns {() => void}
  */
 export function watchNavigation(onChange) {
   let lastUrl = window.location.href;
-  new MutationObserver(() => {
+  const observer = new MutationObserver(() => {
     if (window.location.href === lastUrl) return;
     lastUrl = window.location.href;
     onChange();
-  }).observe(document.body, { childList: true, subtree: true });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 
-  window.addEventListener('popstate', () => setTimeout(onChange, 100));
+  const onPopState = () => setTimeout(onChange, 100);
+  window.addEventListener('popstate', onPopState);
+
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('popstate', onPopState);
+  };
 }

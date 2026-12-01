@@ -2,16 +2,20 @@
   "manifest_version": 3,
   "name": "XQuiz",
   "version": "1.0.0",
-  "description": "Test your attention and retention while scrolling Twitter/X",
-  "permissions": ["sidePanel", "storage", "alarms", "notifications"],
-  "host_permissions": ["*://twitter.com/*", "*://x.com/*"],
+  "minimum_chrome_version": "116",
+  "description": "Test your attention and retention while scrolling Twitter/X with 100% on-device AI",
+  "permissions": ["sidePanel", "storage"],
+  "host_permissions": ["https://twitter.com/*", "https://x.com/*"],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
   "background": {
     "service_worker": "background/service-worker.js",
     "type": "module"
   },
   "content_scripts": [
     {
-      "matches": ["*://twitter.com/*", "*://x.com/*"],
+      "matches": ["https://twitter.com/*", "https://x.com/*"],
       "js": ["content/content.js"],
       "run_at": "document_idle"
     }

@@ -8,9 +8,7 @@
  * - Resolution is lazy (on every property access) so importing this module
  *   never touches the extension APIs and unit tests can install fakes later.
  * - Optional APIs are feature-detected, never sniffed by user agent:
- *   `sidePanel` (Chrome only), `notifications` (not in Safari), `alarms`
- *   (Safari: supported but non-persistent workers may miss them, so callers
- *   must keep a foreground catch-up path).
+ *   `sidePanel` (Chrome only) and `runtime.sendNativeMessage` (Safari native bridge).
  */
 
 /** The active extension API namespace, or undefined outside an extension. */
@@ -33,11 +31,8 @@ const has = (name, method) => typeof getApi()?.[name]?.[method] === 'function';
 /** Chrome's side panel; absent in Safari. */
 export const hasSidePanel = () => has('sidePanel', 'open') && has('sidePanel', 'setOptions');
 
-/** Desktop notifications; absent in Safari web extensions. */
-export const hasNotifications = () => has('notifications', 'create');
-
-/** chrome.alarms; present in Safari but not guaranteed to wake the worker. */
-export const hasAlarms = () => has('alarms', 'create') && has('alarms', 'get');
+/** Native messaging bridge (enabled in Safari to call Apple Foundation Models). */
+export const hasNativeMessaging = () => has('runtime', 'sendNativeMessage');
 
 /**
  * True when the primary input cannot hover (phones, tablets).

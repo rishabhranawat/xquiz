@@ -17,6 +17,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test",
+    "verify:store": "node scripts/verify-store-package.mjs",
     "package": "node scripts/package.mjs"
   },
   "devDependencies": {

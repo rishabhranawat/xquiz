@@ -9,7 +9,11 @@ import { hashTweet } from '../shared/tweet-hash.js';
 const TWEET_SELECTOR = 'article[data-testid="tweet"]';
 const MIN_TWEET_LENGTH = 20;
 const MIN_ALT_TEXT_LENGTH = 10;
+const MAX_TWEET_TEXT_LENGTH = 600;
+const MAX_ALT_TEXT_LENGTH = 160;
+const MAX_MEDIA_ALT_COUNT = 3;
 const STATUS_ID_PATTERN = /\/status\/(\d+)/;
+const HANDLE_PATTERN = /^[a-z0-9_]{1,15}$/i;
 
 /** @returns {Element[]} every tweet currently rendered on the page. */
 export const findTweetElements = () => [...document.querySelectorAll(TWEET_SELECTOR)];
@@ -25,7 +29,8 @@ export function handleFromHref(href) {
     return null;
   }
   const handle = href.slice(1);
-  return handle && !RESERVED_USER_SLUGS.includes(handle) ? handle : null;
+  if (!HANDLE_PATTERN.test(handle)) return null;
+  return !RESERVED_USER_SLUGS.includes(handle.toLowerCase()) ? handle : null;
 }
 
 /**
@@ -93,18 +98,18 @@ export function extractTweetData(tweetElement) {
   if (!fingerprint) return null;
 
   const mediaAlt = [...tweetElement.querySelectorAll('img[alt]:not([alt=""])')]
-    .map((img) => img.alt)
+    .map((img) => img.alt.trim())
     .filter(
       (alt) => alt.length > MIN_ALT_TEXT_LENGTH && !alt.includes('Avatar') && !alt.includes('Image')
-    );
+    )
+    .slice(0, MAX_MEDIA_ALT_COUNT)
+    .map((alt) => alt.slice(0, MAX_ALT_TEXT_LENGTH));
 
   return {
     id: extractTweetId(tweetElement) || fingerprint.contentHash,
     contentHash: fingerprint.contentHash,
-    text: fingerprint.text,
+    text: fingerprint.text.slice(0, MAX_TWEET_TEXT_LENGTH),
     author: fingerprint.author,
-    displayName:
-      tweetElement.querySelector('[data-testid="User-Name"] span')?.innerText || fingerprint.author,
     mediaAlt,
     timestamp: Date.now(),
   };

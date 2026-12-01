@@ -15,8 +15,11 @@ function renderEntry(entry) {
   const item = createElement('div', 'history-item');
 
   const meta = createElement('div', 'history-meta');
+  const typeLabel = Object.hasOwn(HISTORY_TYPE_LABELS, entry.type)
+    ? HISTORY_TYPE_LABELS[entry.type]
+    : String(entry.type ?? '');
   meta.append(
-    createElement('span', 'history-type', HISTORY_TYPE_LABELS[entry.type] || entry.type),
+    createElement('span', 'history-type', typeLabel),
     createElement('span', 'history-time', new Date(entry.timestamp).toLocaleString())
   );
 

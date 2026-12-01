@@ -48,12 +48,14 @@ export function isOptionCorrect(quiz, index) {
  * @param {string} answer The expected word/phrase.
  */
 export function isFillBlankCorrect(response, answer) {
-  const given = response.trim().toLowerCase();
-  const expected = answer.trim().toLowerCase();
-  if (!given) return false;
-  return (
-    given.includes(expected) ||
-    expected.includes(given) ||
-    levenshteinDistance(given, expected) <= MAX_FILL_BLANK_TYPOS
-  );
+  const given = String(response ?? '')
+    .trim()
+    .toLowerCase();
+  const expected = String(answer ?? '')
+    .trim()
+    .toLowerCase();
+  if (!given || !expected) return false;
+  if (given.includes(expected) || expected.includes(given)) return true;
+  if (Math.abs(given.length - expected.length) > MAX_FILL_BLANK_TYPOS) return false;
+  return levenshteinDistance(given, expected) <= MAX_FILL_BLANK_TYPOS;
 }

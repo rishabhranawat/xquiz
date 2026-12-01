@@ -27,12 +27,12 @@ const debug = watch || process.env.XQUIZ_DEBUG === '1';
 /** Files copied verbatim into dist/ (source path relative to the repo root). */
 const STATIC_FILES = [
   ['src/manifest.json', 'manifest.json'],
-  ['icons', 'icons'],
+  ['icons/icon16.png', 'icons/icon16.png'],
+  ['icons/icon48.png', 'icons/icon48.png'],
+  ['icons/icon128.png', 'icons/icon128.png'],
   ['src/sidepanel/index.html', 'sidepanel/index.html'],
   ['src/sidepanel/styles.css', 'sidepanel/styles.css'],
   ['src/sidepanel/popup.css', 'sidepanel/popup.css'],
-  ['src/digest/index.html', 'digest/index.html'],
-  ['src/digest/digest.css', 'digest/digest.css'],
 ];
 
 /**
@@ -51,7 +51,6 @@ const BUNDLES = [
     entryPoints: {
       'content/content': 'src/content/content.js',
       'sidepanel/sidepanel': 'src/sidepanel/sidepanel.js',
-      'digest/digest': 'src/digest/digest.js',
     },
   },
 ];

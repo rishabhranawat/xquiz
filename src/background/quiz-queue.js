@@ -9,11 +9,40 @@ import { addToHistory } from './quiz-history.js';
 
 const EMPTY_QUEUE_MESSAGE = 'Keep scrolling! Quiz will appear after reading more tweets.';
 
+function isValidQueuedQuiz(quiz) {
+  return Boolean(
+    quiz &&
+    typeof quiz === 'object' &&
+    typeof quiz.question === 'string' &&
+    (quiz.type !== 'multiple_choice' || Array.isArray(quiz.options))
+  );
+}
+
 const queueStore = createStore(
   STORAGE_KEYS.QUIZ_QUEUE,
   () => [],
-  (raw) => (Array.isArray(raw) ? raw : [])
+  (raw) => (Array.isArray(raw) ? raw.filter(isValidQueuedQuiz) : [])
 );
+
+/** In-memory count of quiz generations currently running on-device inference. */
+let activeGenerations = 0;
+
+/** Marks the start of an on-device quiz generation; returns true when transitioning idle -> busy. */
+export function beginQuizGeneration() {
+  activeGenerations++;
+  return activeGenerations === 1;
+}
+
+/** Marks the end of an on-device quiz generation; returns true when transitioning busy -> idle. */
+export function endQuizGeneration() {
+  activeGenerations = Math.max(0, activeGenerations - 1);
+  return activeGenerations === 0;
+}
+
+/** True while at least one quiz is currently being generated on-device. */
+export function isQuizGenerating() {
+  return activeGenerations > 0;
+}
 
 /**
  * Appends a quiz (dropping the oldest when the queue is full).
@@ -36,8 +65,10 @@ export async function dequeueQuiz() {
 export const messageHandlers = {
   [MESSAGE_TYPES.REQUEST_QUIZ]: async () => {
     const quiz = await dequeueQuiz();
-    if (!quiz) return { quiz: null, message: EMPTY_QUEUE_MESSAGE };
+    if (!quiz) {
+      return { quiz: null, generating: isQuizGenerating(), message: EMPTY_QUEUE_MESSAGE };
+    }
     await addToHistory(quiz);
-    return { quiz };
+    return { quiz, generating: isQuizGenerating() };
   },
 };

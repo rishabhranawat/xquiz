@@ -48,18 +48,50 @@ const STYLES = `
 }
 
 /* Inactive/Not Reading state - RED */
-#xquiz-status:not(.reading) {
+#xquiz-status:not(.reading):not(.paused):not(.generating) {
   border-color: rgba(239, 68, 68, 0.5) !important;
 }
 
-#xquiz-status:not(.reading) .xquiz-status-dot {
+#xquiz-status:not(.reading):not(.paused):not(.generating) .xquiz-status-dot {
   background: #ef4444 !important;
   box-shadow: 0 0 12px rgba(239, 68, 68, 0.8) !important;
   animation: xquiz-flash-red 1.5s ease-in-out infinite !important;
 }
 
-#xquiz-status:not(.reading) .xquiz-status-label {
+#xquiz-status:not(.reading):not(.paused):not(.generating) .xquiz-status-label {
   color: #ef4444 !important;
+}
+
+/* Generating quiz on-device - BLUE SPINNER */
+#xquiz-status.generating {
+  border-color: rgba(59, 130, 246, 0.6) !important;
+}
+
+#xquiz-status.generating .xquiz-status-dot {
+  background: transparent !important;
+  border: 2px solid rgba(59, 130, 246, 0.3) !important;
+  border-top-color: #3b82f6 !important;
+  box-shadow: none !important;
+  animation: xquiz-spin 0.8s linear infinite !important;
+}
+
+#xquiz-status.generating .xquiz-status-label {
+  color: #60a5fa !important;
+}
+
+/* Quiz mode off (shown only when Distraction mode is active) */
+#xquiz-status.paused {
+  border-color: rgba(113, 113, 122, 0.45) !important;
+}
+
+#xquiz-status.paused .xquiz-status-dot {
+  background: #71717a !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+#xquiz-status.paused .xquiz-status-label {
+  color: #a1a1aa !important;
 }
 
 #xquiz-status .xquiz-status-hidden {
@@ -67,7 +99,7 @@ const STYLES = `
   font-size: 11px !important;
 }
 
-#xquiz-status:not(.reading) .xquiz-status-count {
+#xquiz-status:not(.reading):not(.generating) .xquiz-status-count {
   display: none !important;
 }
 
@@ -117,6 +149,12 @@ const STYLES = `
   }
 }
 
+@keyframes xquiz-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .xquiz-status-text {
   color: #fafafa !important;
   font-weight: 600 !important;
@@ -140,6 +178,8 @@ const STYLES = `
 
 /** @type {HTMLElement | null} */
 let root = null;
+/** @type {{label: HTMLElement, count: HTMLElement, hidden: HTMLElement} | null} */
+let refs = null;
 
 function createChild(tag, className, text) {
   const el = document.createElement(tag);
@@ -166,14 +206,12 @@ export function createStatusIndicator(total) {
   root.id = ROOT_ID;
   const dot = document.createElement('div');
   dot.className = 'xquiz-status-dot';
-  root.append(
-    dot,
-    createChild('span', 'xquiz-status-text', 'XQuiz'),
-    createChild('span', 'xquiz-status-label', 'NOT READING'),
-    createChild('span', 'xquiz-status-count', `0/${total}`),
-    createChild('span', 'xquiz-status-hidden', '')
-  );
-  root.querySelector('.xquiz-status-hidden').hidden = true;
+  const label = createChild('span', 'xquiz-status-label', 'NOT READING');
+  const count = createChild('span', 'xquiz-status-count', `0/${total}`);
+  const hidden = createChild('span', 'xquiz-status-hidden', '');
+  hidden.hidden = true;
+  refs = { label, count, hidden };
+  root.append(dot, createChild('span', 'xquiz-status-text', 'XQuiz'), label, count, hidden);
 
   const style = document.createElement('style');
   style.id = STYLE_ID;
@@ -185,16 +223,33 @@ export function createStatusIndicator(total) {
 
 /**
  * Updates the badge state.
- * @param {{active: boolean, count: number, total: number, hidden?: number}} state
+ * @param {{active: boolean, quizEnabled?: boolean, generating?: boolean, count: number, total: number, hidden?: number}} state
  */
-export function updateStatusIndicator({ active, count, total, hidden = 0 }) {
-  if (!root) return;
-  root.classList.toggle('reading', active);
-  root.querySelector('.xquiz-status-label').textContent = active ? 'READING' : 'NOT READING';
-  root.querySelector('.xquiz-status-count').textContent = `${count}/${total}`;
-  const hiddenLabel = root.querySelector('.xquiz-status-hidden');
-  hiddenLabel.hidden = hidden === 0;
-  hiddenLabel.textContent = `${hidden} hidden`;
+export function updateStatusIndicator({
+  active,
+  quizEnabled = true,
+  generating = false,
+  count,
+  total,
+  hidden = 0,
+}) {
+  if (!root || !refs) return;
+  const isGenerating = Boolean(quizEnabled && generating);
+  const reading = Boolean(quizEnabled && active && !isGenerating);
+  root.classList.toggle('reading', reading);
+  root.classList.toggle('generating', isGenerating);
+  root.classList.toggle('paused', !quizEnabled);
+  refs.label.textContent = !quizEnabled
+    ? 'QUIZ OFF'
+    : isGenerating
+      ? 'GENERATING QUIZ…'
+      : reading
+        ? 'READING'
+        : 'NOT READING';
+  refs.count.hidden = isGenerating && count === 0;
+  refs.count.textContent = `${count}/${total}`;
+  refs.hidden.hidden = hidden === 0;
+  refs.hidden.textContent = `${hidden} hidden`;
 }
 
 /** Re-creates the badge if the page removed it. */
@@ -208,4 +263,5 @@ export function removeStatusIndicator() {
   root?.remove();
   document.getElementById(STYLE_ID)?.remove();
   root = null;
+  refs = null;
 }

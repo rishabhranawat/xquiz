@@ -65,10 +65,37 @@ test('reads migrate in memory even before the stored migration ran', async () =>
   assert.equal(sync.removeVideos, true, 'reading does not write');
 });
 
-test('saveSettings removes the legacy key', async () => {
+test('saveSettings removes legacy synced and local keys (including old API keys)', async () => {
   Object.assign(sync, { removeVideos: true });
+  Object.assign(local, { apiKey: 'OLD-SECRET' });
   const { saveSettings } = await storage();
-  await saveSettings({ distractionMode: true, hideVideos: false, hideImageOnly: true });
+  await saveSettings({
+    quizEnabled: false,
+    distractionMode: true,
+    hideVideos: false,
+    hideImageOnly: true,
+  });
   assert.equal('removeVideos' in sync, false);
+  assert.equal('apiKey' in local, false);
+  assert.equal(sync.quizEnabled, false);
   assert.equal(sync.hideVideos, false);
+});
+
+test('migrateStoredSettings removes legacy local API key and removed digest data', async () => {
+  Object.assign(sync, { digestEnabled: true, digestPaused: false, digestTime: '21:00' });
+  Object.assign(local, {
+    apiKey: 'OLD-SECRET',
+    readingLog: { '2026-01-01': {} },
+    digests: { '2026-01-01': {} },
+    stats: { totalQuestions: 2 },
+  });
+  const { migrateStoredSettings } = await storage();
+  await migrateStoredSettings();
+  assert.equal('digestEnabled' in sync, false);
+  assert.equal('digestPaused' in sync, false);
+  assert.equal('digestTime' in sync, false);
+  assert.equal('apiKey' in local, false);
+  assert.equal('readingLog' in local, false);
+  assert.equal('digests' in local, false);
+  assert.deepEqual(local.stats, { totalQuestions: 2 });
 });

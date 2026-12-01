@@ -8,7 +8,8 @@ import { MESSAGE_TYPES } from '../shared/constants.js';
 import { isTouchPrimary } from '../shared/browser.js';
 import { isExtensionValid, sendMessage } from '../shared/messaging.js';
 
-const GESTURE_EVENTS = ['pointerdown', 'keydown'];
+// Pointer gesture only (no global keydown listener on x.com).
+const GESTURE_EVENTS = ['pointerdown'];
 
 /**
  * @param {{supported?: boolean}} [options] `supported: false` makes every method
@@ -17,6 +18,7 @@ const GESTURE_EVENTS = ['pointerdown', 'keydown'];
  *   for good (Safari desktop has no side panel either).
  */
 export function createAutoOpen({ supported = !isTouchPrimary() } = {}) {
+  let allowed = true;
   let enabled = supported;
   let listening = false;
   let requestInFlight = false;
@@ -28,13 +30,13 @@ export function createAutoOpen({ supported = !isTouchPrimary() } = {}) {
   }
 
   function attach() {
-    if (!enabled || listening || requestInFlight) return;
+    if (!allowed || !enabled || listening || requestInFlight) return;
     GESTURE_EVENTS.forEach((type) => window.addEventListener(type, handleGesture, true));
     listening = true;
   }
 
   async function handleGesture() {
-    if (!enabled || requestInFlight) return;
+    if (!allowed || !enabled || requestInFlight) return;
     requestInFlight = true;
     detach();
 
@@ -56,6 +58,12 @@ export function createAutoOpen({ supported = !isTouchPrimary() } = {}) {
   return {
     /** Starts listening for the opening gesture. */
     start: attach,
+    /** Enables or disables auto-open (e.g. off when Quiz mode is disabled). */
+    setAllowed(value) {
+      allowed = Boolean(value);
+      if (!allowed) detach();
+      else attach();
+    },
     /** Re-arms auto-open (called when the background asks for it). */
     enable() {
       if (!supported) return;

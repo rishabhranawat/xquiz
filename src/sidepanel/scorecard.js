@@ -393,7 +393,8 @@ export function renderScorecardCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is not available in this browser.');
   ctx.scale(pixelScale, pixelScale);
-  drawScorecard(ctx, model, layout, THEMES[theme] ?? THEMES.dark);
+  const palette = Object.hasOwn(THEMES, theme) ? THEMES[theme] : THEMES.dark;
+  drawScorecard(ctx, model, layout, palette);
   return canvas;
 }
 

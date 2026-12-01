@@ -16,7 +16,9 @@ import { byId, createElement, setHidden } from './dom.js';
 export function createQuizView({ onAnswer, onNext }) {
   const el = {
     notificationDot: byId('notification-dot'),
+    loading: byId('quiz-loading'),
     emptyState: byId('empty-state'),
+    openSettingsInline: byId('open-settings-inline'),
     quizCard: byId('quiz-card'),
     quizType: byId('quiz-type'),
     question: byId('quiz-question'),
@@ -37,6 +39,9 @@ export function createQuizView({ onAnswer, onNext }) {
 
   let currentQuiz = null;
   let answered = false;
+  let quizEnabled = true;
+  let generating = false;
+  let currentProgress = 0;
   let tweetsPerQuiz = Number(el.tweetsNeeded.textContent) || 5;
 
   /** Hides the quiz card and result, ready for the next quiz. */
@@ -49,13 +54,23 @@ export function createQuizView({ onAnswer, onNext }) {
     el.submitFillBlank.disabled = false;
   }
 
+  function syncCounterVisibility() {
+    // Hide the counter when quiz mode is off, a quiz is open, or inference is
+    // running and the next batch hasn't started collecting yet (avoids flashing 0/N).
+    const hideCounter =
+      !quizEnabled || currentQuiz !== null || (generating && currentProgress === 0);
+    setHidden(el.counter, hideCounter);
+  }
+
   function updateProgress(current, total) {
-    tweetsPerQuiz = total;
-    el.tweetsSeen.textContent = current;
-    el.tweetsNeeded.textContent = total;
-    el.counterBar.style.width = `${Math.min((current / total) * 100, 100)}%`;
-    // Show the counter while collecting, hide it while a quiz is on screen.
-    setHidden(el.counter, currentQuiz !== null);
+    const safeTotal = Math.max(1, Math.trunc(Number(total)) || tweetsPerQuiz || 1);
+    const safeCurrent = Math.max(0, Math.trunc(Number(current)) || 0);
+    currentProgress = safeCurrent;
+    tweetsPerQuiz = safeTotal;
+    el.tweetsSeen.textContent = safeCurrent;
+    el.tweetsNeeded.textContent = safeTotal;
+    el.counterBar.style.width = `${Math.min((safeCurrent / safeTotal) * 100, 100)}%`;
+    syncCounterVisibility();
   }
 
   async function submitAnswer(isCorrect) {
@@ -145,7 +160,9 @@ export function createQuizView({ onAnswer, onNext }) {
       setHidden(el.quizCard, false);
       setHidden(el.result, true);
 
-      el.quizType.textContent = QUIZ_TYPE_LABELS[quiz.type] || quiz.type;
+      el.quizType.textContent = Object.hasOwn(QUIZ_TYPE_LABELS, quiz.type)
+        ? QUIZ_TYPE_LABELS[quiz.type]
+        : String(quiz.type ?? '');
       el.question.textContent = quiz.question;
       el.options.replaceChildren();
       el.fillBlankInput.value = '';
@@ -158,19 +175,62 @@ export function createQuizView({ onAnswer, onNext }) {
       else renderOptions(quiz.options);
     },
 
+    /** Shows or hides the "Crafting your quiz…" loading indicator. */
+    setGenerating(isGenerating) {
+      generating = Boolean(isGenerating);
+      setHidden(el.loading, !quizEnabled || !generating);
+      if (!quizEnabled) return;
+      if (generating && !currentQuiz) {
+        setHidden(el.emptyState, true);
+      } else if (!generating && !currentQuiz) {
+        setHidden(el.emptyState, false);
+      }
+      syncCounterVisibility();
+    },
+
     /** Shows the empty state with a custom title and message (also used for errors). */
     showMessage(message, title = 'Error') {
-      setHidden(el.emptyState, false);
+      setHidden(el.emptyState, generating && !currentQuiz);
+      setHidden(el.openSettingsInline, true);
       setHidden(el.quizCard, true);
       el.emptyState.querySelector('.empty-text').textContent = title;
       el.emptyState.querySelector('.empty-subtext').textContent = message;
+      syncCounterVisibility();
     },
 
     /** Shows the empty state and the progress counter (no quiz queued). */
     showIdle() {
-      setHidden(el.emptyState, false);
-      setHidden(el.counter, false);
+      if (!quizEnabled) {
+        this.setQuizEnabled(false);
+        return;
+      }
+      setHidden(el.emptyState, generating);
+      setHidden(el.openSettingsInline, true);
+      setHidden(el.quizCard, true);
+      el.emptyState.querySelector('.empty-text').textContent = 'Keep scrolling your feed';
+      el.emptyState.querySelector('.empty-subtext').textContent =
+        'Quiz will appear after collecting enough tweets';
       updateProgress(0, tweetsPerQuiz);
+    },
+
+    /** Reflects whether Quiz mode is currently enabled. */
+    setQuizEnabled(enabled) {
+      quizEnabled = Boolean(enabled);
+      if (!quizEnabled) {
+        reset();
+        setHidden(el.loading, true);
+        setHidden(el.notificationDot, true);
+        setHidden(el.counter, true);
+        setHidden(el.emptyState, false);
+        setHidden(el.openSettingsInline, false);
+        el.emptyState.querySelector('.empty-text').textContent = 'Quiz mode is off';
+        el.emptyState.querySelector('.empty-subtext').textContent =
+          'Turn it back on in Settings anytime. Distraction mode still runs if enabled.';
+        return;
+      }
+      setHidden(el.openSettingsInline, true);
+      setHidden(el.loading, !generating);
+      if (!currentQuiz) this.showIdle();
     },
   };
 }

@@ -17,18 +17,12 @@
         <span class="notification-dot hidden" id="notification-dot"></span>
       </div>
       <div class="header-actions">
-      <button class="settings-btn digest-btn" id="digest-btn" aria-label="Open daily digest" title="Daily digest">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M4 4h16v16H4z"></path>
-          <path d="M8 9h8M8 13h8M8 17h5"></path>
-        </svg>
-      </button>
-      <button class="settings-btn" id="settings-btn" aria-label="Settings">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"></path>
-        </svg>
-      </button>
+        <button class="settings-btn" id="settings-btn" aria-label="Settings" title="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"></path>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -46,7 +40,7 @@
         <span class="stat-value" id="accuracy">--%</span>
         <span class="stat-label">Accuracy</span>
       </div>
-      <button class="share-btn" id="share-btn" aria-label="Share">
+      <button class="share-btn" id="share-btn" aria-label="Share" title="Share stats">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
           <polyline points="16 6 12 2 8 6"></polyline>
@@ -57,12 +51,27 @@
 
     <!-- Quiz Area -->
     <main class="quiz-area" id="quiz-area">
+      <!-- On-device AI Notice Banner (hidden when ready or quiz mode is off) -->
+      <div class="ai-banner hidden" id="ai-banner">
+        <p class="ai-banner-text" id="ai-banner-text"></p>
+        <button type="button" class="ai-download-btn hidden" id="ai-banner-download">Download on-device model</button>
+      </div>
+
       <!-- Tweet Counter -->
       <div class="tweet-counter" id="tweet-counter">
         <div class="counter-progress">
           <div class="counter-bar" id="counter-bar"></div>
         </div>
         <p class="counter-text"><span id="tweets-seen">0</span> / <span id="tweets-needed">5</span> tweets collected</p>
+      </div>
+
+      <!-- Generating State (shown while on-device AI is crafting a quiz) -->
+      <div class="quiz-loading hidden" id="quiz-loading" role="status" aria-live="polite">
+        <div class="spinner quiz-loading-spinner"></div>
+        <div class="quiz-loading-copy">
+          <p class="quiz-loading-title">Crafting your quiz…</p>
+          <p class="quiz-loading-subtext">Generating on-device from the tweets you read</p>
+        </div>
       </div>
 
       <!-- Empty State -->
@@ -76,6 +85,7 @@
         </div>
         <p class="empty-text">Keep scrolling your feed</p>
         <p class="empty-subtext">Quiz will appear after collecting enough tweets</p>
+        <button type="button" class="empty-action-btn hidden" id="open-settings-inline">Open Settings</button>
       </div>
 
       <!-- Quiz Card (hidden by default) -->
@@ -88,7 +98,7 @@
 
         <!-- Fill in blank input (hidden by default) -->
         <div class="fill-blank-container hidden" id="fill-blank-container">
-          <input type="text" class="fill-blank-input" id="fill-blank-input" placeholder="Type your answer...">
+          <input type="text" class="fill-blank-input" id="fill-blank-input" maxlength="200" placeholder="Type your answer...">
           <button class="submit-btn" id="submit-fill-blank">Check</button>
         </div>
 
@@ -115,36 +125,67 @@
 
     <!-- Settings Modal -->
     <div class="modal-overlay hidden" id="settings-modal">
-      <div class="modal">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="modal-header">
-          <h2>Settings</h2>
-          <button class="close-btn" id="close-settings">&times;</button>
+          <h2 id="settings-title">Settings</h2>
+          <button class="close-btn" id="close-settings" aria-label="Close settings">&times;</button>
         </div>
         <div class="modal-content">
-          <div class="setting-group">
-            <label for="model-select">AI Model</label>
-            <select id="model-select" class="model-select">
-              <option value="gemini">Gemini Flash</option>
-            </select>
+          <div class="setting-group ai-status-group" id="ai-status-group">
+            <div class="ai-status-header">
+              <span class="ai-provider-label" id="ai-provider-label">On-device AI</span>
+              <span class="ai-status-badge" id="ai-status-badge">Checking…</span>
+            </div>
+            <p class="setting-hint" id="ai-status-hint">All quiz generation runs locally on your device. No API key or cloud requests.</p>
+            <button type="button" class="ai-download-btn hidden" id="download-ai-btn">Download on-device model</button>
           </div>
-          <div class="setting-group">
-            <label>Pages to Track</label>
-            <p class="setting-hint">Choose which sections of X.com should count toward quizzes.</p>
-            <div class="page-options">
-              <label class="page-option">
-                <input type="checkbox" value="home" data-track-page checked>
-                <span>
-                  <strong>Home timeline</strong>
-                  <small>For You / Following feeds</small>
-                </span>
+          <div class="setting-group toggle-group">
+            <div class="toggle-row">
+              <div>
+                <p class="toggle-title">Quiz mode</p>
+                <p class="setting-hint">Generate retention quizzes as you scroll X. Turn off to pause quizzes while keeping Distraction mode active.</p>
+              </div>
+              <label class="switch" aria-label="Quiz mode">
+                <input type="checkbox" id="quiz-mode-toggle" checked>
+                <span class="slider round"></span>
               </label>
-              <label class="page-option">
-                <input type="checkbox" value="profiles" data-track-page>
-                <span>
-                  <strong>User profiles</strong>
-                  <small>Any @username timeline or tweet</small>
-                </span>
-              </label>
+            </div>
+            <div class="sub-toggles" id="quiz-options">
+              <div class="setting-subgroup">
+                <label>Pages to Track</label>
+                <p class="setting-hint">Choose which sections of X.com should count toward quizzes.</p>
+                <div class="page-options">
+                  <label class="page-option">
+                    <input type="checkbox" value="home" data-track-page checked>
+                    <span>
+                      <strong>Home timeline</strong>
+                      <small>For You / Following feeds</small>
+                    </span>
+                  </label>
+                  <label class="page-option">
+                    <input type="checkbox" value="profiles" data-track-page>
+                    <span>
+                      <strong>User profiles</strong>
+                      <small>Any @username timeline or tweet</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+              <div class="setting-subgroup">
+                <label for="tweets-per-quiz">Tweets per Quiz</label>
+                <div class="slider-container">
+                  <input type="range" id="tweets-per-quiz" min="3" max="10" value="5">
+                  <span class="slider-value" id="tweets-value">5</span>
+                </div>
+              </div>
+              <div class="setting-subgroup">
+                <label for="view-time-seconds">Seconds required to count as read</label>
+                <div class="slider-container">
+                  <input type="range" id="view-time-seconds" min="1" max="6" value="2">
+                  <span class="slider-value" id="view-time-value">2s</span>
+                </div>
+                <p class="setting-hint">Adjust how long a tweet must stay on screen before it’s tracked.</p>
+              </div>
             </div>
           </div>
           <div class="setting-group toggle-group">
@@ -180,56 +221,6 @@
                 </label>
               </div>
             </div>
-          </div>
-          <div class="setting-group" id="gemini-key-group">
-            <label for="gemini-api-key">Gemini API Key</label>
-            <input type="password" id="gemini-api-key" placeholder="Enter your Gemini API key">
-            <p class="setting-hint">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a></p>
-          </div>
-          <div class="setting-group">
-            <label for="tweets-per-quiz">Tweets per Quiz</label>
-            <div class="slider-container">
-              <input type="range" id="tweets-per-quiz" min="3" max="10" value="5">
-              <span class="slider-value" id="tweets-value">5</span>
-            </div>
-          </div>
-          <div class="setting-group">
-            <label for="view-time-seconds">Seconds required to count as read</label>
-            <div class="slider-container">
-              <input type="range" id="view-time-seconds" min="1" max="6" value="2">
-              <span class="slider-value" id="view-time-value">2s</span>
-            </div>
-            <p class="setting-hint">Adjust how long a tweet must stay on screen before it’s tracked.</p>
-          </div>
-          <div class="setting-group digest-settings">
-            <label>Daily digest</label>
-            <div class="toggle-group">
-              <div class="toggle-row">
-                <div>
-                  <p class="toggle-title">Track my reading for the daily digest</p>
-                  <p class="setting-hint">Off by default. Records which posts you spend time reading (not your clicks or messages) and saves it only in this browser for 7 days. The only thing that ever leaves it is the text of your top 10 posts, sent to Gemini with your own API key to write the summary.</p>
-                </div>
-                <label class="switch" aria-label="Track my reading for the daily digest">
-                  <input type="checkbox" id="digest-enabled-toggle">
-                  <span class="slider round"></span>
-                </label>
-              </div>
-              <div class="toggle-row">
-                <div>
-                  <p class="toggle-title">Pause tracking</p>
-                  <p class="setting-hint">Temporarily stop recording without losing what you have so far.</p>
-                </div>
-                <label class="switch" aria-label="Pause tracking">
-                  <input type="checkbox" id="digest-paused-toggle">
-                  <span class="slider round"></span>
-                </label>
-              </div>
-            </div>
-            <label for="digest-time" class="digest-time-label">Deliver my digest at</label>
-            <input type="time" id="digest-time" value="21:00">
-            <p class="setting-hint" id="digest-status"></p>
-            <button class="reset-btn digest-action-btn" id="generate-digest">Generate today's digest now</button>
-            <button class="reset-btn reset-btn-spaced" id="clear-reading-data">Clear reading data</button>
           </div>
           <div class="setting-group">
             <button class="reset-btn" id="reset-stats">Reset Stats</button>

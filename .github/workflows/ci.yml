@@ -25,4 +25,5 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+      - run: npm run verify:store
       - run: npm run build:safari

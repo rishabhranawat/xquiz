@@ -5,10 +5,19 @@
 import { LIMITS, MESSAGE_TYPES, STORAGE_KEYS } from '../shared/constants.js';
 import { createStore } from './store.js';
 
+function isValidHistoryEntry(entry) {
+  return Boolean(
+    entry &&
+    typeof entry === 'object' &&
+    typeof entry.question === 'string' &&
+    typeof entry.type === 'string'
+  );
+}
+
 const historyStore = createStore(
   STORAGE_KEYS.QUIZ_HISTORY,
   () => [],
-  (raw) => (Array.isArray(raw) ? raw : [])
+  (raw) => (Array.isArray(raw) ? raw.filter(isValidHistoryEntry) : [])
 );
 
 /**

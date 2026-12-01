@@ -9,13 +9,17 @@
 
 import { MESSAGE_TYPES } from '../shared/constants.js';
 import { logger } from '../shared/logger.js';
-import { isExtensionValid, listenForMessages, sendMessage } from '../shared/messaging.js';
+import {
+  isExtensionPageSender,
+  isExtensionValid,
+  listenForMessages,
+  sendMessage,
+} from '../shared/messaging.js';
 import { normalizeSettings } from '../shared/settings.js';
 import { loadSyncedSettings, onSyncedSettingsChanged } from '../shared/storage.js';
 import { createAttentionTracker } from './attention-tracker.js';
 import { createAutoOpen } from './auto-open.js';
 import { createDistractionFilter, isPostHidden } from './distraction.js';
-import { createDwellTracker } from './dwell-tracker.js';
 import { isOnTrackedPage, watchNavigation } from './page-tracker.js';
 import {
   createStatusIndicator,
@@ -41,11 +45,14 @@ const DISTRACTION_SCAN_DELAY_MS = 50;
 let settings = null;
 /** Whether the current page is one the user chose to track. */
 let isActive = false;
+/** Number of tweet batches currently waiting on on-device quiz generation. */
+let pendingGenerations = 0;
+/** Cleanup handle returned by watchNavigation(). */
+let stopNavigation = null;
 
 const collector = createTweetCollector();
 const distraction = createDistractionFilter({ onCountChange: () => refreshStatus() });
 const autoOpen = createAutoOpen();
-const readingTracker = createDwellTracker(); // daily digest; off until the user opts in
 const attention = createAttentionTracker({
   isActive: () => isActive,
   getRequiredViewMs: () => settings.viewTimeMs,
@@ -63,34 +70,58 @@ function debounce(fn, delayMs) {
 function statusState() {
   return {
     active: isActive,
+    quizEnabled: settings.quizEnabled,
+    generating: pendingGenerations > 0,
     count: collector.size,
     total: settings.tweetsPerQuiz,
     hidden: settings.distractionMode ? distraction.hiddenCount : 0,
   };
 }
 
+function shouldShowStatusIndicator() {
+  return Boolean(settings && (settings.quizEnabled || settings.distractionMode));
+}
+
+function syncStatusIndicator() {
+  if (!settings || !isExtensionValid()) return;
+  if (!shouldShowStatusIndicator()) {
+    removeStatusIndicator();
+    return;
+  }
+  ensureStatusIndicator(statusState());
+  updateStatusIndicator(statusState());
+}
+
 function refreshStatus() {
-  if (settings && isExtensionValid()) updateStatusIndicator(statusState());
+  syncStatusIndicator();
 }
 
 function sendProgress() {
   if (!isExtensionValid()) return;
-  updateStatusIndicator(statusState());
+  syncStatusIndicator();
+  if (!settings.quizEnabled) return;
   sendMessage(MESSAGE_TYPES.TWEET_PROGRESS, {
     current: collector.size,
     total: settings.tweetsPerQuiz,
   });
 }
 
-function flushTweets() {
-  if (collector.size === 0 || !isExtensionValid()) return;
+async function flushTweets() {
+  if (!settings.quizEnabled || collector.size === 0 || !isExtensionValid()) return;
   const tweets = collector.drain();
+  pendingGenerations++;
   logger.debug(`Sending ${tweets.length} tweets for quiz generation`);
-  sendMessage(MESSAGE_TYPES.TWEETS_COLLECTED, { tweets });
-  sendProgress(); // counter is back to zero
+  sendProgress(); // show generating indicator instead of flashing 0/N
+  try {
+    await sendMessage(MESSAGE_TYPES.TWEETS_COLLECTED, { tweets });
+  } finally {
+    pendingGenerations = Math.max(0, pendingGenerations - 1);
+    syncStatusIndicator();
+  }
 }
 
 function handleTweetRead(tweetElement) {
+  if (!settings.quizEnabled) return;
   const tweet = extractTweetData(tweetElement);
   if (
     isPostHidden(tweetElement) ||
@@ -107,10 +138,11 @@ function handleTweetRead(tweetElement) {
 
 /** Re-evaluates whether the current page is tracked and updates the badge. */
 function refreshActiveState() {
-  const active = isOnTrackedPage(window.location.pathname, settings.allowedPages);
+  const active =
+    settings.quizEnabled && isOnTrackedPage(window.location.pathname, settings.allowedPages);
   if (active === isActive) return;
   isActive = active;
-  updateStatusIndicator(statusState());
+  syncStatusIndicator();
   logger.debug(isActive ? 'Tracking active' : 'Tracking paused');
   if (!isActive) attention.cancelAll();
 }
@@ -120,13 +152,15 @@ function scanForTweets() {
   if (!isExtensionValid()) {
     logger.debug('Extension context invalidated, stopping');
     domObserver.disconnect();
+    stopNavigation?.();
+    stopNavigation = null;
     removeStatusIndicator();
     return;
   }
 
   distraction.scan();
-  ensureStatusIndicator(statusState());
   refreshActiveState();
+  syncStatusIndicator();
   if (!isActive) return;
 
   for (const tweetElement of findTweetElements()) {
@@ -154,33 +188,35 @@ const domObserver = new MutationObserver((mutations) => {
 function applySettings(newSettings) {
   settings = newSettings;
   distraction.apply(settings);
+  autoOpen.setAllowed(settings.quizEnabled);
   if (isExtensionValid() && document.body) {
-    readingTracker.configure(settings);
     refreshActiveState();
-    updateStatusIndicator(statusState());
+    syncStatusIndicator();
+    if (settings.quizEnabled) scanForTweets();
   }
 }
 
 async function init() {
-  autoOpen.start();
-  listenForMessages({ [MESSAGE_TYPES.ENABLE_AUTO_OPEN]: () => autoOpen.enable() });
+  listenForMessages({
+    [MESSAGE_TYPES.ENABLE_AUTO_OPEN]: (_message, sender) => {
+      if (isExtensionPageSender(sender)) autoOpen.enable();
+    },
+  });
 
   settings = await loadSyncedSettings().catch((error) => {
     logger.warn('Could not load settings, using defaults:', error.message);
     return normalizeSettings({});
   });
+  autoOpen.setAllowed(settings.quizEnabled);
   distraction.apply(settings);
   onSyncedSettingsChanged(applySettings);
-  readingTracker.configure(settings);
-  // Where alarms/notifications are missing or unreliable (Safari), this is what builds a due digest.
-  if (settings.digestEnabled) sendMessage(MESSAGE_TYPES.RECONCILE_DIGEST);
 
-  createStatusIndicator(settings.tweetsPerQuiz);
+  if (shouldShowStatusIndicator()) createStatusIndicator(settings.tweetsPerQuiz);
   domObserver.observe(document.querySelector('main') || document.body, {
     childList: true,
     subtree: true,
   });
-  watchNavigation(scanForTweets); // X is a single-page app
+  stopNavigation = watchNavigation(scanForTweets); // X is a single-page app
   window.addEventListener('scroll', scheduleScrollScan, { passive: true });
   setTimeout(scanForTweets, INITIAL_SCAN_DELAY_MS);
   logger.debug('Content script initialised');

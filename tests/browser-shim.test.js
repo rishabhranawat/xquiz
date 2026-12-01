@@ -3,8 +3,7 @@ import { afterEach, test } from 'node:test';
 import {
   ext,
   getApi,
-  hasAlarms,
-  hasNotifications,
+  hasNativeMessaging,
   hasSidePanel,
   isTouchPrimary,
 } from '../src/shared/browser.js';
@@ -31,24 +30,20 @@ test('ext proxy reads nested APIs and is safe outside an extension', () => {
 
 test('feature detection reflects the available APIs', () => {
   assert.equal(hasSidePanel(), false);
-  assert.equal(hasNotifications(), false);
-  assert.equal(hasAlarms(), false);
+  assert.equal(hasNativeMessaging(), false);
 
   globalThis.chrome = {
     sidePanel: { open() {}, setOptions() {} },
-    notifications: { create() {} },
-    alarms: { create() {}, get() {} },
+    runtime: { sendNativeMessage() {} },
   };
   assert.equal(hasSidePanel(), true);
-  assert.equal(hasNotifications(), true);
-  assert.equal(hasAlarms(), true);
+  assert.equal(hasNativeMessaging(), true);
 });
 
-test('a Safari-like namespace has alarms but no side panel or notifications', () => {
-  globalThis.browser = { alarms: { create() {}, get() {} }, storage: {} };
-  assert.equal(hasAlarms(), true);
+test('a Safari-like namespace has native messaging and no side panel', () => {
+  globalThis.browser = { runtime: { sendNativeMessage() {} }, storage: {} };
   assert.equal(hasSidePanel(), false);
-  assert.equal(hasNotifications(), false);
+  assert.equal(hasNativeMessaging(), true);
 });
 
 test('isTouchPrimary uses hover/pointer media queries', () => {
